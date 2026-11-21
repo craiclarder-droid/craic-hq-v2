@@ -259,7 +259,7 @@ function finishedStockRetailValue(){
 }
 
 function currentPlan(){
-  return db.productionPlans.find(p=>p.status!=="Completed") || null;
+  return db.productionPlans.find(p=>p.status!=="Completed" && p.items.some(i=>i.status!=="Completed" && i.status!=="Cancelled")) || null;
 }
 function planTotals(plan){
   const totals={};
@@ -393,9 +393,9 @@ window.saveProductionPlan=()=>{
   }else{
     plan.name=document.getElementById("planName").value.trim()||plan.name;
     for(const entered of items){
-      const existing=plan.items.find(i=>i.blendId===entered.blendId);
+      const existing=plan.items.find(i=>i.blendId===entered.blendId && i.status!=="Completed" && i.status!=="Cancelled");
       if(existing){
-        if(existing.status!=="Completed")existing.plannedQty=entered.plannedQty;
+        existing.plannedQty=entered.plannedQty;
       }else{
         plan.items.push({id:uid("PI"),...entered,status:"Planned",actualQty:null,batchCode:""});
       }
