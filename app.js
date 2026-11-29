@@ -291,6 +291,8 @@ document.getElementById("menuBtn").onclick=()=>document.getElementById("nav").sc
 function render(){
   const map={dashboard,stock:stockView,planner:plannerView,resources:resourcesView,blends:blendsView,recipes:recipesView,production:productionView,orders:ordersView,customers:customersView,wholesale:wholesaleView,deliveries:deliveriesView,costing:costingView,reports:reportsView,traceability:traceabilityView,haccp:haccpView,settings:settingsView,backup:backupView};
   (map[currentView]||dashboard)();
+  if(currentView==="dashboard") app.insertAdjacentHTML("afterbegin",operationsAlerts());
+  if(currentView==="haccp") app.insertAdjacentHTML("afterbegin",cleaningPanel());
 }
 function dashboard(){
   const lowBlends=db.stock.filter(s=>s.qty<=s.low).length;
@@ -551,7 +553,7 @@ function renderProductionDraft(draft){
 }
 function autoAllocateLots(resourceId,required){
   let left=Number(required),allocations=[];
-  for(const l of availableLots(resourceId)){
+  for(const l of availableLots(resourceId).filter(l=>!l.bestBefore||l.bestBefore>=today()).sort((a,b)=>(a.bestBefore||"9999").localeCompare(b.bestBefore||"9999"))){
     if(left<=0)break;
     const amount=Math.min(Number(l.remaining),left);
     if(amount>0)allocations.push({lotId:l.id,amount});
@@ -664,7 +666,8 @@ window.completeQueueBatch=()=>{
       if(seen.has(a.lotId))return alert(`${resource(rid)?.name||rid} has the same supplier lot selected more than once.`);
       seen.add(a.lotId);
       const l=lot(a.lotId);
-      if(!l)return alert(`A supplier lot is missing for ${resource(rid)?.name||rid}.`);
+      if(!l||l.resourceId!==rid)return alert(`A supplier lot is missing or incorrect for ${resource(rid)?.name||rid}.`);
+      if(l.bestBefore&&l.bestBefore<(d.date>today()?d.date:today()))return alert(`Lot ${l.supplierBatch} is past best before. Production not saved. Quarantine and assess separately.`);
       if(Number(a.amount||0)<=0)return alert(`Enter an amount above zero for ${l.supplierBatch}.`);
       if(Number(l.remaining)<Number(a.amount))return alert(`${l.supplierBatch} only has ${fmt(l.remaining)} available.`);
     }
@@ -764,17 +767,17 @@ function deliveriesView(){
   <div class="row"><div><label>Date received</label><input id="dDate" type="date" value="${today()}"></div>
   <div><label>Resource</label><select id="dRes">${options(activeResources(),"id","name")}</select></div>
   <div><label>Quantity</label><input id="dQty" type="number" step="0.01"></div><div><label>Cost paid</label><input id="dCost" type="number" step="0.01"></div></div>
-  <div class="row"><div><label>Supplier</label><input id="dSupplier"></div><div><label>Supplier batch code</label><input id="dBatch"></div>
+  <div class="row"><div><label>Supplier</label><input id="dSupplier" list="supplierNames"><datalist id="supplierNames">${[...new Set([...db.resources.map(r=>r.supplier),...db.ingredientBatches.map(l=>l.supplier)].filter(Boolean))].sort().map(s=>`<option value="${esc(s)}"></option>`).join("")}</datalist></div><div><label>Supplier batch code</label><input id="dBatch"></div>
   <div><label>Best before</label><input id="dBBE" type="date"></div></div>
   <label>Notes</label><textarea id="dNotes"></textarea><div class="actions"><button onclick="addDelivery()">Save delivery lot</button><button class="secondary" onclick="addOpeningBalance()">Save as opening balance</button></div></section>
-  <section class="card"><h2>Delivery History</h2><table><tr><th>Date</th><th>Resource</th><th>Supplier batch</th><th>Received</th><th>Remaining</th><th>Supplier</th><th>Action</th></tr>
+  <section class="card"><h2>Delivery History</h2><input placeholder="Search all deliveries" oninput="filterDeliveryRows(this.value)"><table id="deliveryHistory"><tr><th>Date</th><th>Resource</th><th>Supplier batch</th><th>Received</th><th>Remaining</th><th>Supplier</th><th>Best before</th><th>Cost paid</th><th>Unit cost</th><th>Action</th></tr>
   ${db.ingredientBatches.slice().reverse().map(d=>{
     const used=Number(d.remaining)<Number(d.quantity) || db.productionRuns.some(r=>(r.inputs||r.ingredients||[]).some(i=>i.lotId===d.id));
-    return `<tr><td>${d.receivedDate}</td><td>${resource(d.resourceId)?.name||""}</td><td><b>${esc(d.supplierBatch)}</b></td><td>${fmt(d.quantity)}</td><td>${fmt(d.remaining)}</td><td>${esc(d.supplier)}</td>
-    <td>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
+    return `<tr><td>${d.receivedDate}</td><td>${resource(d.resourceId)?.name||""}</td><td><b>${esc(d.supplierBatch)}</b></td><td>${fmt(d.quantity)}</td><td>${fmt(d.remaining)}</td><td>${esc(d.supplier)}</td><td>${esc(d.bestBefore||"Not recorded")}</td><td>${money(d.cost||0)}</td><td>${d.quantity>0?(Number(d.cost||0)/Number(d.quantity)).toFixed(6):"—"}</td>
+    <td><button onclick="correctLotCost(\'${d.id}\')">Correct cost</button>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
   }).join("")}</table></section>`;
 }
-function saveLot(mode){const resourceId=document.getElementById("dRes").value,r=resource(resourceId),qty=Number(document.getElementById("dQty").value);let supplierBatch=document.getElementById("dBatch").value.trim();if(qty<=0)return alert("Enter a valid quantity.");if(!supplierBatch)return alert("Supplier batch code is required for traceability.");const d={id:uid("LOT"),receivedDate:document.getElementById("dDate").value,resourceId,quantity:qty,remaining:qty,cost:Number(document.getElementById("dCost").value),supplier:document.getElementById("dSupplier").value,supplierBatch,bestBefore:document.getElementById("dBBE").value,notes:document.getElementById("dNotes").value,entryType:mode};db.ingredientBatches.push(d);db.deliveries.push({...d});r.supplier=d.supplier||r.supplier;if(d.cost>0)r.costPerUnit=d.cost/qty;recalcResourceQty(resourceId);logActivity(mode,`${r.name}: ${qty} ${r.unit}, lot ${supplierBatch}`,d.receivedDate);db.movements.push({id:uid("MOV"),date:d.receivedDate,type:mode==="Opening Balance"?"OPENING RESOURCE IN":"RESOURCE IN",blendId:"",resourceId,qty,batchCode:"",supplierBatch,lotId:d.id,notes:mode==="Opening Balance"?"Opening balance":`Delivery from ${d.supplier}`});save();render()}
+function saveLot(mode){const resourceId=document.getElementById("dRes").value,r=resource(resourceId),qty=Number(document.getElementById("dQty").value);let supplierBatch=document.getElementById("dBatch").value.trim();if(!Number.isFinite(qty)||qty<=0)return alert("Enter a valid quantity.");if(!Number.isFinite(Number(document.getElementById("dCost").value))||Number(document.getElementById("dCost").value)<0)return alert("Enter a valid cost.");if(!supplierBatch)return alert("Supplier batch code is required for traceability.");const d={id:uid("LOT"),receivedDate:document.getElementById("dDate").value,resourceId,quantity:qty,remaining:qty,cost:Number(document.getElementById("dCost").value),supplier:document.getElementById("dSupplier").value,supplierBatch,bestBefore:document.getElementById("dBBE").value,notes:document.getElementById("dNotes").value,entryType:mode};db.ingredientBatches.push(d);db.deliveries.push({...d});r.supplier=d.supplier||r.supplier;if(d.cost>0)r.costPerUnit=d.cost/qty;recalcResourceQty(resourceId);logActivity(mode,`${r.name}: ${qty} ${r.unit}, lot ${supplierBatch}`,d.receivedDate);db.movements.push({id:uid("MOV"),date:d.receivedDate,type:mode==="Opening Balance"?"OPENING RESOURCE IN":"RESOURCE IN",blendId:"",resourceId,qty,batchCode:"",supplierBatch,lotId:d.id,notes:mode==="Opening Balance"?"Opening balance":`Delivery from ${d.supplier}`});save();render()}
 window.addDelivery=()=>saveLot("Delivery received")
 window.addOpeningBalance=()=>saveLot("Opening Balance")
 
@@ -1019,3 +1022,35 @@ async function startCraicHQ() {
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 startCraicHQ();
+
+
+window.filterDeliveryRows=q=>{document.querySelectorAll("#deliveryHistory tr").forEach((r,i)=>{if(i)r.hidden=!r.textContent.toLowerCase().includes(q.toLowerCase())})};
+window.correctLotCost=id=>{
+ const l=lot(id),r=l&&resource(l.resourceId);if(!l||!r||!(Number(l.quantity)>0))return alert("Invalid lot.");
+ const raw=prompt("Correct total purchase cost (£), for "+l.quantity+" "+r.unit,l.cost||0);if(raw===null)return;
+ const cost=Number(raw);if(!raw.trim()||!Number.isFinite(cost)||cost<0)return alert("Invalid cost.");
+ const reason=prompt("Reason for correction");if(!reason||!reason.trim())return;
+ const updateCurrent=confirm("Also update CURRENT recipe costing to £"+(cost/Number(l.quantity)).toFixed(6)+" per "+r.unit+"? Choose Cancel to correct historical purchase only.");
+ const old=l.cost; l.cost=cost;
+ db.deliveries.filter(d=>d.id===id).forEach(d=>d.cost=cost);
+ if(updateCurrent)r.costPerUnit=cost/Number(l.quantity);
+ logActivity("Purchase cost corrected",r.name+" / "+l.supplierBatch+": £"+old+" → £"+cost+"; "+reason+"; current cost updated: "+updateCurrent);
+ save();render();
+};
+function operationsAlerts(){
+ const limit=new Date();limit.setDate(limit.getDate()+30);const end=limit.toISOString().slice(0,10);
+ const lots=db.ingredientBatches.filter(l=>Number(l.remaining)>0&&resource(l.resourceId)?.type==="Ingredient"&&(!l.bestBefore||l.bestBefore<=end));
+ const pending=[...new Set(db.productionRuns.map(r=>r.date))].filter(date=>!db.haccp.some(h=>h.date===date&&h.type==="End-of-day cleaning"&&h.result==="Pass"));
+ return '<section class="card"><h2>Operations alerts</h2>'+lots.map(l=>'<p>'+esc(resource(l.resourceId)?.name||"")+' · '+esc(l.supplierBatch)+' · '+esc(l.bestBefore||"Best before missing")+(l.bestBefore&&l.bestBefore<today()?' — EXPIRED':'')+'</p>').join("")+'<p>Production dates without a passed end-of-day cleaning record: '+pending.length+'</p><button onclick="nav(\'haccp\')">Open cleaning</button></section>';
+}
+const endCleaningTasks=["Blender","Filler","Scales","Utensils and containers","Work surfaces","Floors","Waste removed","Ingredients sealed and stored","Equipment inspected","Final area check"];
+function cleaningPanel(){return '<section class="card"><h2>End-of-day production cleaning</h2><label>Date</label><input type="date" id="cleanDate" value="'+today()+'"><label>Completed by</label><input id="cleanBy" value="'+esc(db.settings?.defaultOperator||"James")+'">'+endCleaningTasks.map((t,i)=>'<p>'+esc(t)+' <select id="clean-'+i+'"><option value="">Select result</option><option>Pass</option><option>Fail</option><option>N/A</option></select></p>').join("")+'<label>Notes / corrective action (required for failures or N/A)</label><textarea id="cleanNotes"></textarea><button onclick="saveEndCleaning()">Save cleaning record</button></section>'}
+window.saveEndCleaning=()=>{
+ const date=document.getElementById("cleanDate").value,by=document.getElementById("cleanBy").value.trim(),notes=document.getElementById("cleanNotes").value.trim();
+ const checks=endCleaningTasks.map((task,i)=>({task,result:document.getElementById("clean-"+i).value}));
+ if(!date||date>today()||!by||checks.some(c=>!c.result))return alert("Complete every field.");
+ if(checks.some(c=>c.result!=="Pass")&&!notes)return alert("Record reasons or corrective action.");
+ const result=checks.some(c=>c.result==="Fail")?"Fail":"Pass";
+ const rec={id:uid("HACCP"),date,type:"End-of-day cleaning",by,result,notes:checks.map(c=>c.task+": "+c.result).join("; "),action:notes,checks,createdAt:new Date().toISOString()};
+ db.haccp.push(rec);db.productionRuns.filter(r=>r.date===date).forEach(r=>{r.haccpRecordIds=[...new Set([...(r.haccpRecordIds||[]),rec.id])]});logActivity("Cleaning recorded",result,date);save();render();
+};
