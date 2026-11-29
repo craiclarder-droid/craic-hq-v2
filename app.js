@@ -168,6 +168,7 @@ function loadAndMigrate(){
 async function save() {
   // Keep a local emergency copy
   localStorage.setItem(DB_KEY, JSON.stringify(db));
+  try {const key=DB_KEY+"-daily-snapshots",snapshots=JSON.parse(localStorage.getItem(key)||"[]");if(!snapshots.some(s=>s.date===today())){snapshots.push({date:today(),data:clone(db)});localStorage.setItem(key,JSON.stringify(snapshots.slice(-7)));}}catch(e){console.warn("Local versioned backup unavailable",e); }
 
   // Save the full Craic HQ database to Supabase
   const { data: { user } } = await supabaseClient.auth.getUser();
@@ -295,6 +296,8 @@ function render(){
   if(currentView==="planner") app.insertAdjacentHTML("afterbegin",restockSuggestions());
   if(currentView==="customers") app.insertAdjacentHTML("afterbegin",customerInsights());
   if(currentView==="haccp") app.insertAdjacentHTML("afterbegin",cleaningPanel());
+  if(currentView==="costing") app.insertAdjacentHTML("afterbegin",overheadPanel());
+  if(currentView==="reports") app.insertAdjacentHTML("afterbegin",efficiencyPanel());
 }
 function dashboard(){
   const lowBlends=db.stock.filter(s=>s.qty<=s.low).length;
@@ -953,12 +956,12 @@ window.saveBlendPrice=id=>{const b=blend(id);b.wholesale=Number(document.getElem
 
 function backupView(){
   app.innerHTML=`<section class="card"><h2>Backup & Transfer</h2><p><b>App version:</b> 1.1.5 HACCP Linking</p><div class="notice"><b>Current version:</b> data is stored on this device. Export a backup regularly. Live multi-device sync is not connected yet.</div>
-  <div class="actions"><button onclick="exportBackup()">Export full backup</button><button class="secondary" onclick="document.getElementById('importFile').click()">Import backup</button><input hidden id="importFile" type="file" accept=".json" onchange="importBackup(event)"><button class="danger" onclick="resetApp()">Reset all data</button></div>
+  <div class="actions"><button onclick="exportBackup()">Export full backup</button><button onclick="exportDailySnapshot()">Export daily snapshot</button><button class="secondary" onclick="document.getElementById('importFile').click()">Import backup</button><input hidden id="importFile" type="file" accept=".json" onchange="importBackup(event)"><button class="danger" onclick="resetApp()">Reset all data</button></div>
   <p>${db.productionRuns.length} batches · ${db.ingredientBatches.length} supplier lots · ${db.orders.length} orders · ${db.haccp.length} HACCP records · ${(db.activity||[]).length} activity entries</p></section>`;
 }
 window.exportBackup=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`craic-hq-backup-${today()}.json`;a.click();URL.revokeObjectURL(a.href)}
-window.importBackup=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{db=JSON.parse(r.result);if(!Array.isArray(db.productionPlans))db.productionPlans=[];if(db.productionDraft===undefined)db.productionDraft=null;if(!db.packagingConfig)db.packagingConfig={pouch:{enabled:true,qtyPerPouch:1},frontlabel:{enabled:true,qtyPerPouch:1},backlabel:{enabled:true,qtyPerPouch:1},desiccant:{enabled:false,qtyPerPouch:0}};save();render();alert("Backup imported.")}catch{alert("Invalid backup file.")}};r.readAsText(f)}
-window.resetApp=()=>{if(confirm("Delete all Craic HQ data on this device?")){db=clone(seed);save();render()}}
+window.importBackup=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const incoming=JSON.parse(r.result);if(!incoming||!["resources","blends","stock","productionRuns","orders","haccp","ingredientBatches"].every(k=>Array.isArray(incoming[k])))throw Error("Invalid backup structure");if(!confirm("Replace current records with this backup? Exporting current data first."))return;exportBackup();db=incoming;if(!Array.isArray(db.productionPlans))db.productionPlans=[];if(db.productionDraft===undefined)db.productionDraft=null;if(!db.packagingConfig)db.packagingConfig={pouch:{enabled:true,qtyPerPouch:1},frontlabel:{enabled:true,qtyPerPouch:1},backlabel:{enabled:true,qtyPerPouch:1},desiccant:{enabled:false,qtyPerPouch:0}};save();render();alert("Backup imported.")}catch{alert("Invalid backup file.")}};r.readAsText(f)}
+window.resetApp=()=>{if(prompt("WARNING: this can replace your cloud database too. Export a backup first. Type RESET ALL DATA to confirm.")==="RESET ALL DATA"){exportBackup();db=clone(seed);save();render()}}
 async function signInCraicHQ(email, password) {
   const { error } = await supabaseClient.auth.signInWithPassword({
     email,
@@ -1045,7 +1048,7 @@ function operationsAlerts(){
  const pending=[...new Set(db.productionRuns.map(r=>r.date))].filter(date=>!db.haccp.some(h=>h.date===date&&h.type==="End-of-day cleaning"&&h.result==="Pass"));
  return '<section class="card"><h2>Operations alerts</h2>'+lots.map(l=>'<p>'+esc(resource(l.resourceId)?.name||"")+' · '+esc(l.supplierBatch)+' · '+esc(l.bestBefore||"Best before missing")+(l.bestBefore&&l.bestBefore<today()?' — EXPIRED':'')+'</p>').join("")+'<p>Production dates without a passed end-of-day cleaning record: '+pending.length+'</p><button onclick="nav(\'haccp\')">Open cleaning</button></section>';
 }
-const endCleaningTasks=["Blender","Filler","Scales","Utensils and containers","Work surfaces","Floors","Waste removed","Ingredients sealed and stored","Equipment inspected","Final area check"];
+var endCleaningTasks=["Blender","Filler","Scales","Utensils and containers","Work surfaces","Floors","Waste removed","Ingredients sealed and stored","Equipment inspected","Final area check"];
 function cleaningPanel(){return '<section class="card"><h2>End-of-day production cleaning</h2><label>Date</label><input type="date" id="cleanDate" value="'+today()+'"><label>Completed by</label><input id="cleanBy" value="'+esc(db.settings?.defaultOperator||"James")+'">'+endCleaningTasks.map((t,i)=>'<p>'+esc(t)+' <select id="clean-'+i+'"><option value="">Select result</option><option>Pass</option><option>Fail</option><option>N/A</option></select></p>').join("")+'<label>Notes / corrective action (required for failures or N/A)</label><textarea id="cleanNotes"></textarea><button onclick="saveEndCleaning()">Save cleaning record</button></section>'}
 window.saveEndCleaning=()=>{
  const date=document.getElementById("cleanDate").value,by=document.getElementById("cleanBy").value.trim(),notes=document.getElementById("cleanNotes").value.trim();
@@ -1080,3 +1083,9 @@ function customerInsights(){
  }).sort((a,b)=>(b.days??-1)-(a.days??-1));
  return '<section class="card"><h2>Customer follow-ups</h2><p>Based on recorded dispatch dates, not invoices or confirmed reorder commitments.</p>'+rows.map(x=>'<p><b>'+esc(x.c.business)+'</b> · '+x.units+' units supplied · '+(x.last?'Last dispatch '+esc(x.last)+' ('+x.days+' days ago)':'No dispatch recorded')+(x.interval!==null?' · Typical dispatch gap '+Math.round(x.interval)+' days'+(x.days>x.interval?' — consider follow-up':''):'')+'</p>').join('')+'</section>';
 }
+
+window.exportDailySnapshot=()=>{try{const list=JSON.parse(localStorage.getItem(DB_KEY+"-daily-snapshots")||"[]");if(!list.length)return alert("No daily snapshots yet.");const date=prompt("Choose a snapshot date: "+list.map(s=>s.date).join(", "),list.at(-1).date);const s=list.find(x=>x.date===date);if(!s)return;const a=document.createElement("a"),url=URL.createObjectURL(new Blob([JSON.stringify(s.data,null,2)],{type:"application/json"}));a.href=url;a.download="craic-hq-snapshot-"+s.date+".json";a.click();URL.revokeObjectURL(url)}catch(e){alert("Snapshot unavailable.")}};
+function overheadPanel(){const p=db.costingAssumptions||{};return '<section class="card"><h2>Estimated contribution per pouch</h2><p>Optional estimates, not accounting profit. Costs are not added to historical batches.</p>'+[['labour','Labour per pouch (£)'],['overhead','Energy and overhead per pouch (£)'],['selling','Average selling costs per pouch (£)']].map(([k,l])=>'<label>'+l+'</label><input type="number" min="0" step="0.01" id="assume-'+k+'" value="'+Number(p[k]||0)+'">').join('')+'<button onclick="saveAssumptions()">Save estimates</button>'+activeBlends().map(b=>{const cost=blendCost(b.id).total+Number(p.labour||0)+Number(p.overhead||0)+Number(p.selling||0);return '<p><b>'+esc(b.name)+'</b> — wholesale '+money(Number(b.wholesale)-cost)+' · retail '+money(Number(b.retail)-cost)+' · market '+money(Number(b.market)-cost)+'</p>'}).join('')+'</section>'}
+window.saveAssumptions=()=>{const p={};for(const k of ["labour","overhead","selling"]){const n=Number(document.getElementById("assume-"+k).value);if(!Number.isFinite(n)||n<0)return alert("Enter non-negative costs.");p[k]=n;}db.costingAssumptions=p;logActivity("Costing estimates updated","Contribution assumptions");save();render()};
+function efficiencyPanel(){const runs=db.productionRuns.filter(r=>r.date>=new Date(Date.now()-30*86400000).toISOString().slice(0,10));return '<section class="card"><h2>Production — last 30 days</h2><p>'+runs.length+' batches · '+runs.reduce((s,r)=>s+Number(r.qty||0),0)+' pouches · '+runs.reduce((s,r)=>s+Number(r.wastage||0),0)+' recorded lost pouches</p><p>Recorded production time only:</p>'+runs.map(r=>'<p>'+esc(r.batchCode)+' — '+Number(r.qty||0)+' pouches · '+(r.activeMinutes>0?Math.round(r.qty*60/r.activeMinutes)+' pouches/hour':'Time not recorded')+' <button onclick="recordRunMinutes(\''+esc(r.id)+'\')">Record minutes</button></p>').join('')+'</section>'}
+window.recordRunMinutes=id=>{const r=db.productionRuns.find(x=>x.id===id);if(!r)return;const v=prompt("Actual active production minutes for this batch",r.activeMinutes||"");if(v===null)return;const n=Number(v);if(!Number.isFinite(n)||n<=0)return alert("Enter positive minutes.");r.activeMinutes=n;logActivity("Production time recorded",r.batchCode+": "+n+" minutes");save();render()};
