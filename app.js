@@ -291,7 +291,9 @@ document.getElementById("menuBtn").onclick=()=>document.getElementById("nav").sc
 function render(){
   const map={dashboard,stock:stockView,planner:plannerView,resources:resourcesView,blends:blendsView,recipes:recipesView,production:productionView,orders:ordersView,customers:customersView,wholesale:wholesaleView,deliveries:deliveriesView,costing:costingView,reports:reportsView,traceability:traceabilityView,haccp:haccpView,settings:settingsView,backup:backupView};
   (map[currentView]||dashboard)();
-  if(currentView==="dashboard") app.insertAdjacentHTML("afterbegin",operationsAlerts());
+  if(currentView==="dashboard") app.insertAdjacentHTML("afterbegin",dailyCommandCentre()+operationsAlerts());
+  if(currentView==="planner") app.insertAdjacentHTML("afterbegin",restockSuggestions());
+  if(currentView==="customers") app.insertAdjacentHTML("afterbegin",customerInsights());
   if(currentView==="haccp") app.insertAdjacentHTML("afterbegin",cleaningPanel());
 }
 function dashboard(){
@@ -540,7 +542,7 @@ function renderProductionDraft(draft){
   <div><label>Wastage reason</label><input id="qdWasteReason" value="${esc(draft.wastageReason||"")}" onchange="updateProductionDraft()"></div></div>
   <label>Production notes</label><textarea id="qdNotes" onchange="updateProductionDraft()">${esc(draft.notes||"")}</textarea>
   <h3>Exact Supplier Lots</h3>
-  <div class="notice">Lots are allocated oldest-first automatically. You can adjust the amounts, but every ingredient must be fully covered before the batch can be completed.</div>
+  <div class="notice">Eligible lots are allocated earliest best-before first automatically. You can adjust the amounts, but every ingredient must be fully covered before the batch can be completed.</div>
   ${requirements.map(req=>renderLotAllocation(req,draft)).join("")}
   <h3>Packaging</h3>
   ${packagingUsage().length
@@ -1054,3 +1056,27 @@ window.saveEndCleaning=()=>{
  const rec={id:uid("HACCP"),date,type:"End-of-day cleaning",by,result,notes:checks.map(c=>c.task+": "+c.result).join("; "),action:notes,checks,createdAt:new Date().toISOString()};
  db.haccp.push(rec);db.productionRuns.filter(r=>r.date===date).forEach(r=>{r.haccpRecordIds=[...new Set([...(r.haccpRecordIds||[]),rec.id])]});logActivity("Cleaning recorded",result,date);save();render();
 };
+
+function dailyCommandCentre(){
+ const low=db.resources.filter(r=>r.active!==false&&Number(r.reorder)>0&&Number(r.qty)<=Number(r.reorder));
+ const queue=db.productionPlans.flatMap(p=>(p.items||[]).filter(i=>["Pending","In Progress","Planned"].includes(i.status)));
+ return '<section class="card"><h2>Start here — daily tasks</h2><p>Choose what you need to do next.</p><div class="actions">'+[['deliveries','Receive ingredients'],['planner','Plan a restock'],['production','Make products'],['orders','Dispatch an order'],['haccp','Food safety & cleaning'],['backup','Export a backup']].map(([v,label])=>'<button onclick="nav(\''+v+'\')">'+label+'</button>').join('')+'</div><p>'+low.length+' resources at or below reorder level · '+queue.length+' queued production items</p>'+low.map(r=>'<p>'+esc(r.name)+' — '+fmt(r.qty)+' '+esc(r.unit)+' remaining</p>').join('')+'</section>';
+}
+function restockSuggestions(){
+ const rows=db.stock.filter(s=>blend(s.blendId)?.active!==false&&blend(s.blendId)).map(s=>{
+ const target=Number(s.restockTarget??s.low??0),onHand=Number(s.qty||0);
+ const queued=db.productionPlans.flatMap(p=>p.items||[]).filter(i=>i.blendId===s.blendId&&["Pending","Planned","In Progress"].includes(i.status)).reduce((sum,i)=>sum+Number(i.plannedQty||0),0);
+ return {s,target,onHand,queued,needed:Math.max(0,Math.ceil(target-onHand-queued))};
+ });
+ return '<section class="card"><h2>Suggested restock</h2><p>Based on recorded stock and queued production. Add unrecorded customer commitments and market requirements manually. Suggestions do not change stock or create plans.</p>'+rows.map(({s,target,onHand,queued,needed})=>'<p><b>'+esc(blend(s.blendId).name)+'</b> — '+onHand+' in stock, '+queued+' queued, '+needed+' more suggested</p><label>Target stock</label><input type="number" min="0" step="1" id="target-'+esc(s.blendId)+'" value="'+target+'"><button onclick="saveRestockTarget(\''+esc(s.blendId)+'\')">Save target</button>').join('')+'</section>';
+}
+window.saveRestockTarget=id=>{const s=stock(id),v=document.getElementById("target-"+id).value,n=Number(v);if(!s||!v.trim()||!Number.isSafeInteger(n)||n<0)return alert("Enter a whole number of pouches.");s.restockTarget=n;logActivity("Restock target changed",blend(id).name+": "+n);save();render()};
+function customerInsights(){
+ const rows=db.customers.map(c=>{
+ const orders=db.orders.filter(o=>o.customerId===c.id),dates=[...new Set(orders.map(o=>o.date).filter(Boolean))].sort();
+ const last=dates.at(-1),days=last?Math.floor((Date.parse(today())-Date.parse(last))/86400000):null;
+ const interval=dates.length>1?(Date.parse(last)-Date.parse(dates[0]))/86400000/(dates.length-1):null;
+ return {c,last,days,interval,units:orders.reduce((s,o)=>s+Number(o.qty||0),0)};
+ }).sort((a,b)=>(b.days??-1)-(a.days??-1));
+ return '<section class="card"><h2>Customer follow-ups</h2><p>Based on recorded dispatch dates, not invoices or confirmed reorder commitments.</p>'+rows.map(x=>'<p><b>'+esc(x.c.business)+'</b> · '+x.units+' units supplied · '+(x.last?'Last dispatch '+esc(x.last)+' ('+x.days+' days ago)':'No dispatch recorded')+(x.interval!==null?' · Typical dispatch gap '+Math.round(x.interval)+' days'+(x.days>x.interval?' — consider follow-up':''):'')+'</p>').join('')+'</section>';
+}
