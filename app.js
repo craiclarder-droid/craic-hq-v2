@@ -168,6 +168,7 @@ function loadAndMigrate(){
 async function save() {
   // Keep a local emergency copy
   localStorage.setItem(DB_KEY, JSON.stringify(db));
+  try {const key=DB_KEY+"-daily-snapshots",snapshots=JSON.parse(localStorage.getItem(key)||"[]");if(!snapshots.some(s=>s.date===today())){snapshots.push({date:today(),data:clone(db)});localStorage.setItem(key,JSON.stringify(snapshots.slice(-7)));}}catch(e){console.warn("Local versioned backup unavailable",e); }
 
   // Save the full Craic HQ database to Supabase
   const { data: { user } } = await supabaseClient.auth.getUser();
@@ -291,6 +292,12 @@ document.getElementById("menuBtn").onclick=()=>document.getElementById("nav").sc
 function render(){
   const map={dashboard,stock:stockView,planner:plannerView,resources:resourcesView,blends:blendsView,recipes:recipesView,production:productionView,orders:ordersView,customers:customersView,wholesale:wholesaleView,deliveries:deliveriesView,costing:costingView,reports:reportsView,traceability:traceabilityView,haccp:haccpView,settings:settingsView,backup:backupView};
   (map[currentView]||dashboard)();
+  if(currentView==="dashboard") app.insertAdjacentHTML("afterbegin",dailyCommandCentre()+operationsAlerts());
+  if(currentView==="planner") app.insertAdjacentHTML("afterbegin",restockSuggestions());
+  if(currentView==="customers") app.insertAdjacentHTML("afterbegin",customerInsights());
+  if(currentView==="haccp") app.insertAdjacentHTML("afterbegin",cleaningPanel());
+  if(currentView==="costing") app.insertAdjacentHTML("afterbegin",overheadPanel());
+  if(currentView==="reports") app.insertAdjacentHTML("afterbegin",efficiencyPanel());
 }
 function dashboard(){
   const lowBlends=db.stock.filter(s=>s.qty<=s.low).length;
@@ -538,7 +545,7 @@ function renderProductionDraft(draft){
   <div><label>Wastage reason</label><input id="qdWasteReason" value="${esc(draft.wastageReason||"")}" onchange="updateProductionDraft()"></div></div>
   <label>Production notes</label><textarea id="qdNotes" onchange="updateProductionDraft()">${esc(draft.notes||"")}</textarea>
   <h3>Exact Supplier Lots</h3>
-  <div class="notice">Lots are allocated oldest-first automatically. You can adjust the amounts, but every ingredient must be fully covered before the batch can be completed.</div>
+  <div class="notice">Eligible lots are allocated earliest best-before first automatically. You can adjust the amounts, but every ingredient must be fully covered before the batch can be completed.</div>
   ${requirements.map(req=>renderLotAllocation(req,draft)).join("")}
   <h3>Packaging</h3>
   ${packagingUsage().length
@@ -551,7 +558,7 @@ function renderProductionDraft(draft){
 }
 function autoAllocateLots(resourceId,required){
   let left=Number(required),allocations=[];
-  for(const l of availableLots(resourceId)){
+  for(const l of availableLots(resourceId).filter(l=>!l.bestBefore||l.bestBefore>=today()).sort((a,b)=>(a.bestBefore||"9999").localeCompare(b.bestBefore||"9999"))){
     if(left<=0)break;
     const amount=Math.min(Number(l.remaining),left);
     if(amount>0)allocations.push({lotId:l.id,amount});
@@ -664,7 +671,8 @@ window.completeQueueBatch=()=>{
       if(seen.has(a.lotId))return alert(`${resource(rid)?.name||rid} has the same supplier lot selected more than once.`);
       seen.add(a.lotId);
       const l=lot(a.lotId);
-      if(!l)return alert(`A supplier lot is missing for ${resource(rid)?.name||rid}.`);
+      if(!l||l.resourceId!==rid)return alert(`A supplier lot is missing or incorrect for ${resource(rid)?.name||rid}.`);
+      if(l.bestBefore&&l.bestBefore<(d.date>today()?d.date:today()))return alert(`Lot ${l.supplierBatch} is past best before. Production not saved. Quarantine and assess separately.`);
       if(Number(a.amount||0)<=0)return alert(`Enter an amount above zero for ${l.supplierBatch}.`);
       if(Number(l.remaining)<Number(a.amount))return alert(`${l.supplierBatch} only has ${fmt(l.remaining)} available.`);
     }
@@ -764,17 +772,17 @@ function deliveriesView(){
   <div class="row"><div><label>Date received</label><input id="dDate" type="date" value="${today()}"></div>
   <div><label>Resource</label><select id="dRes">${options(activeResources(),"id","name")}</select></div>
   <div><label>Quantity</label><input id="dQty" type="number" step="0.01"></div><div><label>Cost paid</label><input id="dCost" type="number" step="0.01"></div></div>
-  <div class="row"><div><label>Supplier</label><input id="dSupplier"></div><div><label>Supplier batch code</label><input id="dBatch"></div>
+  <div class="row"><div><label>Supplier</label><input id="dSupplier" list="supplierNames"><datalist id="supplierNames">${[...new Set([...db.resources.map(r=>r.supplier),...db.ingredientBatches.map(l=>l.supplier)].filter(Boolean))].sort().map(s=>`<option value="${esc(s)}"></option>`).join("")}</datalist></div><div><label>Supplier batch code</label><input id="dBatch"></div>
   <div><label>Best before</label><input id="dBBE" type="date"></div></div>
   <label>Notes</label><textarea id="dNotes"></textarea><div class="actions"><button onclick="addDelivery()">Save delivery lot</button><button class="secondary" onclick="addOpeningBalance()">Save as opening balance</button></div></section>
-  <section class="card"><h2>Delivery History</h2><table><tr><th>Date</th><th>Resource</th><th>Supplier batch</th><th>Received</th><th>Remaining</th><th>Supplier</th><th>Action</th></tr>
+  <section class="card"><h2>Delivery History</h2><input placeholder="Search all deliveries" oninput="filterDeliveryRows(this.value)"><table id="deliveryHistory"><tr><th>Date</th><th>Resource</th><th>Supplier batch</th><th>Received</th><th>Remaining</th><th>Supplier</th><th>Best before</th><th>Cost paid</th><th>Unit cost</th><th>Action</th></tr>
   ${db.ingredientBatches.slice().reverse().map(d=>{
     const used=Number(d.remaining)<Number(d.quantity) || db.productionRuns.some(r=>(r.inputs||r.ingredients||[]).some(i=>i.lotId===d.id));
-    return `<tr><td>${d.receivedDate}</td><td>${resource(d.resourceId)?.name||""}</td><td><b>${esc(d.supplierBatch)}</b></td><td>${fmt(d.quantity)}</td><td>${fmt(d.remaining)}</td><td>${esc(d.supplier)}</td>
-    <td>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
+    return `<tr><td>${d.receivedDate}</td><td>${resource(d.resourceId)?.name||""}</td><td><b>${esc(d.supplierBatch)}</b></td><td>${fmt(d.quantity)}</td><td>${fmt(d.remaining)}</td><td>${esc(d.supplier)}</td><td>${esc(d.bestBefore||"Not recorded")}</td><td>${money(d.cost||0)}</td><td>${d.quantity>0?(Number(d.cost||0)/Number(d.quantity)).toFixed(6):"—"}</td>
+    <td><button onclick="correctLotCost(\'${d.id}\')">Correct cost</button>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
   }).join("")}</table></section>`;
 }
-function saveLot(mode){const resourceId=document.getElementById("dRes").value,r=resource(resourceId),qty=Number(document.getElementById("dQty").value);let supplierBatch=document.getElementById("dBatch").value.trim();if(qty<=0)return alert("Enter a valid quantity.");if(!supplierBatch)return alert("Supplier batch code is required for traceability.");const d={id:uid("LOT"),receivedDate:document.getElementById("dDate").value,resourceId,quantity:qty,remaining:qty,cost:Number(document.getElementById("dCost").value),supplier:document.getElementById("dSupplier").value,supplierBatch,bestBefore:document.getElementById("dBBE").value,notes:document.getElementById("dNotes").value,entryType:mode};db.ingredientBatches.push(d);db.deliveries.push({...d});r.supplier=d.supplier||r.supplier;if(d.cost>0)r.costPerUnit=d.cost/qty;recalcResourceQty(resourceId);logActivity(mode,`${r.name}: ${qty} ${r.unit}, lot ${supplierBatch}`,d.receivedDate);db.movements.push({id:uid("MOV"),date:d.receivedDate,type:mode==="Opening Balance"?"OPENING RESOURCE IN":"RESOURCE IN",blendId:"",resourceId,qty,batchCode:"",supplierBatch,lotId:d.id,notes:mode==="Opening Balance"?"Opening balance":`Delivery from ${d.supplier}`});save();render()}
+function saveLot(mode){const resourceId=document.getElementById("dRes").value,r=resource(resourceId),qty=Number(document.getElementById("dQty").value);let supplierBatch=document.getElementById("dBatch").value.trim();if(!Number.isFinite(qty)||qty<=0)return alert("Enter a valid quantity.");if(!Number.isFinite(Number(document.getElementById("dCost").value))||Number(document.getElementById("dCost").value)<0)return alert("Enter a valid cost.");if(!supplierBatch)return alert("Supplier batch code is required for traceability.");const d={id:uid("LOT"),receivedDate:document.getElementById("dDate").value,resourceId,quantity:qty,remaining:qty,cost:Number(document.getElementById("dCost").value),supplier:document.getElementById("dSupplier").value,supplierBatch,bestBefore:document.getElementById("dBBE").value,notes:document.getElementById("dNotes").value,entryType:mode};db.ingredientBatches.push(d);db.deliveries.push({...d});r.supplier=d.supplier||r.supplier;if(d.cost>0)r.costPerUnit=d.cost/qty;recalcResourceQty(resourceId);logActivity(mode,`${r.name}: ${qty} ${r.unit}, lot ${supplierBatch}`,d.receivedDate);db.movements.push({id:uid("MOV"),date:d.receivedDate,type:mode==="Opening Balance"?"OPENING RESOURCE IN":"RESOURCE IN",blendId:"",resourceId,qty,batchCode:"",supplierBatch,lotId:d.id,notes:mode==="Opening Balance"?"Opening balance":`Delivery from ${d.supplier}`});save();render()}
 window.addDelivery=()=>saveLot("Delivery received")
 window.addOpeningBalance=()=>saveLot("Opening Balance")
 
@@ -948,12 +956,12 @@ window.saveBlendPrice=id=>{const b=blend(id);b.wholesale=Number(document.getElem
 
 function backupView(){
   app.innerHTML=`<section class="card"><h2>Backup & Transfer</h2><p><b>App version:</b> 1.1.5 HACCP Linking</p><div class="notice"><b>Current version:</b> data is stored on this device. Export a backup regularly. Live multi-device sync is not connected yet.</div>
-  <div class="actions"><button onclick="exportBackup()">Export full backup</button><button class="secondary" onclick="document.getElementById('importFile').click()">Import backup</button><input hidden id="importFile" type="file" accept=".json" onchange="importBackup(event)"><button class="danger" onclick="resetApp()">Reset all data</button></div>
+  <div class="actions"><button onclick="exportBackup()">Export full backup</button><button onclick="exportDailySnapshot()">Export daily snapshot</button><button class="secondary" onclick="document.getElementById('importFile').click()">Import backup</button><input hidden id="importFile" type="file" accept=".json" onchange="importBackup(event)"><button class="danger" onclick="resetApp()">Reset all data</button></div>
   <p>${db.productionRuns.length} batches · ${db.ingredientBatches.length} supplier lots · ${db.orders.length} orders · ${db.haccp.length} HACCP records · ${(db.activity||[]).length} activity entries</p></section>`;
 }
 window.exportBackup=()=>{const blob=new Blob([JSON.stringify(db,null,2)],{type:"application/json"}),a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=`craic-hq-backup-${today()}.json`;a.click();URL.revokeObjectURL(a.href)}
-window.importBackup=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{db=JSON.parse(r.result);if(!Array.isArray(db.productionPlans))db.productionPlans=[];if(db.productionDraft===undefined)db.productionDraft=null;if(!db.packagingConfig)db.packagingConfig={pouch:{enabled:true,qtyPerPouch:1},frontlabel:{enabled:true,qtyPerPouch:1},backlabel:{enabled:true,qtyPerPouch:1},desiccant:{enabled:false,qtyPerPouch:0}};save();render();alert("Backup imported.")}catch{alert("Invalid backup file.")}};r.readAsText(f)}
-window.resetApp=()=>{if(confirm("Delete all Craic HQ data on this device?")){db=clone(seed);save();render()}}
+window.importBackup=e=>{const f=e.target.files[0];if(!f)return;const r=new FileReader();r.onload=()=>{try{const incoming=JSON.parse(r.result);if(!incoming||!["resources","blends","stock","productionRuns","orders","haccp","ingredientBatches"].every(k=>Array.isArray(incoming[k])))throw Error("Invalid backup structure");if(!confirm("Replace current records with this backup? Exporting current data first."))return;exportBackup();db=incoming;if(!Array.isArray(db.productionPlans))db.productionPlans=[];if(db.productionDraft===undefined)db.productionDraft=null;if(!db.packagingConfig)db.packagingConfig={pouch:{enabled:true,qtyPerPouch:1},frontlabel:{enabled:true,qtyPerPouch:1},backlabel:{enabled:true,qtyPerPouch:1},desiccant:{enabled:false,qtyPerPouch:0}};save();render();alert("Backup imported.")}catch{alert("Invalid backup file.")}};r.readAsText(f)}
+window.resetApp=()=>{if(prompt("WARNING: this can replace your cloud database too. Export a backup first. Type RESET ALL DATA to confirm.")==="RESET ALL DATA"){exportBackup();db=clone(seed);save();render()}}
 async function signInCraicHQ(email, password) {
   const { error } = await supabaseClient.auth.signInWithPassword({
     email,
@@ -1019,3 +1027,65 @@ async function startCraicHQ() {
 
 if("serviceWorker" in navigator)navigator.serviceWorker.register("sw.js").catch(()=>{});
 startCraicHQ();
+
+
+window.filterDeliveryRows=q=>{document.querySelectorAll("#deliveryHistory tr").forEach((r,i)=>{if(i)r.hidden=!r.textContent.toLowerCase().includes(q.toLowerCase())})};
+window.correctLotCost=id=>{
+ const l=lot(id),r=l&&resource(l.resourceId);if(!l||!r||!(Number(l.quantity)>0))return alert("Invalid lot.");
+ const raw=prompt("Correct total purchase cost (£), for "+l.quantity+" "+r.unit,l.cost||0);if(raw===null)return;
+ const cost=Number(raw);if(!raw.trim()||!Number.isFinite(cost)||cost<0)return alert("Invalid cost.");
+ const reason=prompt("Reason for correction");if(!reason||!reason.trim())return;
+ const updateCurrent=confirm("Also update CURRENT recipe costing to £"+(cost/Number(l.quantity)).toFixed(6)+" per "+r.unit+"? Choose Cancel to correct historical purchase only.");
+ const old=l.cost; l.cost=cost;
+ db.deliveries.filter(d=>d.id===id).forEach(d=>d.cost=cost);
+ if(updateCurrent)r.costPerUnit=cost/Number(l.quantity);
+ logActivity("Purchase cost corrected",r.name+" / "+l.supplierBatch+": £"+old+" → £"+cost+"; "+reason+"; current cost updated: "+updateCurrent);
+ save();render();
+};
+function operationsAlerts(){
+ const limit=new Date();limit.setDate(limit.getDate()+30);const end=limit.toISOString().slice(0,10);
+ const lots=db.ingredientBatches.filter(l=>Number(l.remaining)>0&&resource(l.resourceId)?.type==="Ingredient"&&(!l.bestBefore||l.bestBefore<=end));
+ const pending=[...new Set(db.productionRuns.map(r=>r.date))].filter(date=>!db.haccp.some(h=>h.date===date&&h.type==="End-of-day cleaning"&&h.result==="Pass"));
+ return '<section class="card"><h2>Operations alerts</h2>'+lots.map(l=>'<p>'+esc(resource(l.resourceId)?.name||"")+' · '+esc(l.supplierBatch)+' · '+esc(l.bestBefore||"Best before missing")+(l.bestBefore&&l.bestBefore<today()?' — EXPIRED':'')+'</p>').join("")+'<p>Production dates without a passed end-of-day cleaning record: '+pending.length+'</p><button onclick="nav(\'haccp\')">Open cleaning</button></section>';
+}
+var endCleaningTasks=["Blender","Filler","Scales","Utensils and containers","Work surfaces","Floors","Waste removed","Ingredients sealed and stored","Equipment inspected","Final area check"];
+function cleaningPanel(){return '<section class="card"><h2>End-of-day production cleaning</h2><label>Date</label><input type="date" id="cleanDate" value="'+today()+'"><label>Completed by</label><input id="cleanBy" value="'+esc(db.settings?.defaultOperator||"James")+'">'+endCleaningTasks.map((t,i)=>'<p>'+esc(t)+' <select id="clean-'+i+'"><option value="">Select result</option><option>Pass</option><option>Fail</option><option>N/A</option></select></p>').join("")+'<label>Notes / corrective action (required for failures or N/A)</label><textarea id="cleanNotes"></textarea><button onclick="saveEndCleaning()">Save cleaning record</button></section>'}
+window.saveEndCleaning=()=>{
+ const date=document.getElementById("cleanDate").value,by=document.getElementById("cleanBy").value.trim(),notes=document.getElementById("cleanNotes").value.trim();
+ const checks=endCleaningTasks.map((task,i)=>({task,result:document.getElementById("clean-"+i).value}));
+ if(!date||date>today()||!by||checks.some(c=>!c.result))return alert("Complete every field.");
+ if(checks.some(c=>c.result!=="Pass")&&!notes)return alert("Record reasons or corrective action.");
+ const result=checks.some(c=>c.result==="Fail")?"Fail":"Pass";
+ const rec={id:uid("HACCP"),date,type:"End-of-day cleaning",by,result,notes:checks.map(c=>c.task+": "+c.result).join("; "),action:notes,checks,createdAt:new Date().toISOString()};
+ db.haccp.push(rec);db.productionRuns.filter(r=>r.date===date).forEach(r=>{r.haccpRecordIds=[...new Set([...(r.haccpRecordIds||[]),rec.id])]});logActivity("Cleaning recorded",result,date);save();render();
+};
+
+function dailyCommandCentre(){
+ const low=db.resources.filter(r=>r.active!==false&&Number(r.reorder)>0&&Number(r.qty)<=Number(r.reorder));
+ const queue=db.productionPlans.flatMap(p=>(p.items||[]).filter(i=>["Pending","In Progress","Planned"].includes(i.status)));
+ return '<section class="card"><h2>Start here — daily tasks</h2><p>Choose what you need to do next.</p><div class="actions">'+[['deliveries','Receive ingredients'],['planner','Plan a restock'],['production','Make products'],['orders','Dispatch an order'],['haccp','Food safety & cleaning'],['backup','Export a backup']].map(([v,label])=>'<button onclick="nav(\''+v+'\')">'+label+'</button>').join('')+'</div><p>'+low.length+' resources at or below reorder level · '+queue.length+' queued production items</p>'+low.map(r=>'<p>'+esc(r.name)+' — '+fmt(r.qty)+' '+esc(r.unit)+' remaining</p>').join('')+'</section>';
+}
+function restockSuggestions(){
+ const rows=db.stock.filter(s=>blend(s.blendId)?.active!==false&&blend(s.blendId)).map(s=>{
+ const target=Number(s.restockTarget??s.low??0),onHand=Number(s.qty||0);
+ const queued=db.productionPlans.flatMap(p=>p.items||[]).filter(i=>i.blendId===s.blendId&&["Pending","Planned","In Progress"].includes(i.status)).reduce((sum,i)=>sum+Number(i.plannedQty||0),0);
+ return {s,target,onHand,queued,needed:Math.max(0,Math.ceil(target-onHand-queued))};
+ });
+ return '<section class="card"><h2>Suggested restock</h2><p>Based on recorded stock and queued production. Add unrecorded customer commitments and market requirements manually. Suggestions do not change stock or create plans.</p>'+rows.map(({s,target,onHand,queued,needed})=>'<p><b>'+esc(blend(s.blendId).name)+'</b> — '+onHand+' in stock, '+queued+' queued, '+needed+' more suggested</p><label>Target stock</label><input type="number" min="0" step="1" id="target-'+esc(s.blendId)+'" value="'+target+'"><button onclick="saveRestockTarget(\''+esc(s.blendId)+'\')">Save target</button>').join('')+'</section>';
+}
+window.saveRestockTarget=id=>{const s=stock(id),v=document.getElementById("target-"+id).value,n=Number(v);if(!s||!v.trim()||!Number.isSafeInteger(n)||n<0)return alert("Enter a whole number of pouches.");s.restockTarget=n;logActivity("Restock target changed",blend(id).name+": "+n);save();render()};
+function customerInsights(){
+ const rows=db.customers.map(c=>{
+ const orders=db.orders.filter(o=>o.customerId===c.id),dates=[...new Set(orders.map(o=>o.date).filter(Boolean))].sort();
+ const last=dates.at(-1),days=last?Math.floor((Date.parse(today())-Date.parse(last))/86400000):null;
+ const interval=dates.length>1?(Date.parse(last)-Date.parse(dates[0]))/86400000/(dates.length-1):null;
+ return {c,last,days,interval,units:orders.reduce((s,o)=>s+Number(o.qty||0),0)};
+ }).sort((a,b)=>(b.days??-1)-(a.days??-1));
+ return '<section class="card"><h2>Customer follow-ups</h2><p>Based on recorded dispatch dates, not invoices or confirmed reorder commitments.</p>'+rows.map(x=>'<p><b>'+esc(x.c.business)+'</b> · '+x.units+' units supplied · '+(x.last?'Last dispatch '+esc(x.last)+' ('+x.days+' days ago)':'No dispatch recorded')+(x.interval!==null?' · Typical dispatch gap '+Math.round(x.interval)+' days'+(x.days>x.interval?' — consider follow-up':''):'')+'</p>').join('')+'</section>';
+}
+
+window.exportDailySnapshot=()=>{try{const list=JSON.parse(localStorage.getItem(DB_KEY+"-daily-snapshots")||"[]");if(!list.length)return alert("No daily snapshots yet.");const date=prompt("Choose a snapshot date: "+list.map(s=>s.date).join(", "),list.at(-1).date);const s=list.find(x=>x.date===date);if(!s)return;const a=document.createElement("a"),url=URL.createObjectURL(new Blob([JSON.stringify(s.data,null,2)],{type:"application/json"}));a.href=url;a.download="craic-hq-snapshot-"+s.date+".json";a.click();URL.revokeObjectURL(url)}catch(e){alert("Snapshot unavailable.")}};
+function overheadPanel(){const p=db.costingAssumptions||{};return '<section class="card"><h2>Estimated contribution per pouch</h2><p>Optional estimates, not accounting profit. Costs are not added to historical batches.</p>'+[['labour','Labour per pouch (£)'],['overhead','Energy and overhead per pouch (£)'],['selling','Average selling costs per pouch (£)']].map(([k,l])=>'<label>'+l+'</label><input type="number" min="0" step="0.01" id="assume-'+k+'" value="'+Number(p[k]||0)+'">').join('')+'<button onclick="saveAssumptions()">Save estimates</button>'+activeBlends().map(b=>{const cost=blendCost(b.id).total+Number(p.labour||0)+Number(p.overhead||0)+Number(p.selling||0);return '<p><b>'+esc(b.name)+'</b> — wholesale '+money(Number(b.wholesale)-cost)+' · retail '+money(Number(b.retail)-cost)+' · market '+money(Number(b.market)-cost)+'</p>'}).join('')+'</section>'}
+window.saveAssumptions=()=>{const p={};for(const k of ["labour","overhead","selling"]){const n=Number(document.getElementById("assume-"+k).value);if(!Number.isFinite(n)||n<0)return alert("Enter non-negative costs.");p[k]=n;}db.costingAssumptions=p;logActivity("Costing estimates updated","Contribution assumptions");save();render()};
+function efficiencyPanel(){const runs=db.productionRuns.filter(r=>r.date>=new Date(Date.now()-30*86400000).toISOString().slice(0,10));return '<section class="card"><h2>Production — last 30 days</h2><p>'+runs.length+' batches · '+runs.reduce((s,r)=>s+Number(r.qty||0),0)+' pouches · '+runs.reduce((s,r)=>s+Number(r.wastage||0),0)+' recorded lost pouches</p><p>Recorded production time only:</p>'+runs.map(r=>'<p>'+esc(r.batchCode)+' — '+Number(r.qty||0)+' pouches · '+(r.activeMinutes>0?Math.round(r.qty*60/r.activeMinutes)+' pouches/hour':'Time not recorded')+' <button onclick="recordRunMinutes(\''+esc(r.id)+'\')">Record minutes</button></p>').join('')+'</section>'}
+window.recordRunMinutes=id=>{const r=db.productionRuns.find(x=>x.id===id);if(!r)return;const v=prompt("Actual active production minutes for this batch",r.activeMinutes||"");if(v===null)return;const n=Number(v);if(!Number.isFinite(n)||n<=0)return alert("Enter positive minutes.");r.activeMinutes=n;logActivity("Production time recorded",r.batchCode+": "+n+" minutes");save();render()};

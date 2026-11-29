@@ -1,0 +1,17 @@
+name: Validate Craic HQ
+on:
+  pull_request:
+  push:
+    branches: [operations-compliance-review]
+permissions:
+  contents: read
+jobs:
+  syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --check app.js
+      - run: node tests/operations.cjs
