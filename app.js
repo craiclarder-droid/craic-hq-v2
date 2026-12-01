@@ -369,7 +369,7 @@ function plannerView(){
 function renderPlanSummary(plan){
   const totals=planTotals(plan);
   const rows=Object.entries(totals).map(([rid,need])=>{
-    const r=resource(rid),have=Number(r?.qty||0),short=Math.max(0,need-have);
+    const r=resource(rid),have=availableLots(rid).filter(l=>r?.type==="Packaging"||!l.bestBefore||l.bestBefore>=today()).reduce((sum,l)=>sum+Number(l.remaining||0),0),short=Math.max(0,need-have);
     const status=plan.shoppingStatuses?.[rid] || (short>0?"Needs ordering":"In stock");
     return {rid,r,need,have,short,status};
   }).sort((a,b)=>(a.r?.name||"").localeCompare(b.r?.name||""));
@@ -566,14 +566,32 @@ function autoAllocateLots(resourceId,required){
   }
   return allocations;
 }
+function topUpAllocations(resourceId,required,existing){
+  const result=existing.map(a=>({...a}));
+  let left=Number(required)-result.reduce((sum,a)=>sum+Number(a.amount||0),0);
+  if(left<=0)return result;
+  for(const l of availableLots(resourceId).filter(l=>!l.bestBefore||l.bestBefore>=today()).sort((a,b)=>(a.bestBefore||"9999").localeCompare(b.bestBefore||"9999"))){
+    const entry=result.find(a=>a.lotId===l.id);
+    const amount=Math.min(left,Math.max(0,Number(l.remaining)-Number(entry?.amount||0)));
+    if(amount<=0)continue;
+    if(entry)entry.amount=Number(entry.amount||0)+amount;
+    else result.push({lotId:l.id,amount});
+    left-=amount;
+    if(left<=0)break;
+  }
+  return result;
+}
 function renderLotAllocation(req,draft){
   const r=resource(req.resourceId);
   let allocations=draft.lotAllocations?.[req.resourceId];
+  const before=JSON.stringify(allocations||[]);
   if(!Array.isArray(allocations)||!allocations.length){
     allocations=autoAllocateLots(req.resourceId,req.required);
-    draft.lotAllocations[req.resourceId]=allocations;
-    save();
+  }else if(!draft.manualAllocations?.[req.resourceId]){
+    allocations=topUpAllocations(req.resourceId,req.required,allocations);
   }
+  draft.lotAllocations[req.resourceId]=allocations;
+  if(before!==JSON.stringify(allocations))save();
   const allocated=allocations.reduce((a,x)=>a+Number(x.amount||0),0);
   const short=Math.max(0,req.required-allocated);
   const statusClass=short>0?"bad":"good";
@@ -597,6 +615,7 @@ function renderLotAllocation(req,draft){
 }
 window.addAllocation=(resourceId)=>{
   const d=db.productionDraft;if(!d)return;
+  d.manualAllocations=d.manualAllocations||{};d.manualAllocations[resourceId]=true;
   d.lotAllocations=d.lotAllocations||{};
   d.lotAllocations[resourceId]=d.lotAllocations[resourceId]||[];
   const used=new Set(d.lotAllocations[resourceId].map(x=>x.lotId));
@@ -607,11 +626,13 @@ window.addAllocation=(resourceId)=>{
 }
 window.removeAllocation=(resourceId,index)=>{
   const d=db.productionDraft;if(!d)return;
+  d.manualAllocations=d.manualAllocations||{};d.manualAllocations[resourceId]=true;
   d.lotAllocations?.[resourceId]?.splice(index,1);
   save();render();
 }
 window.updateAllocation=(resourceId,index)=>{
   const d=db.productionDraft;if(!d)return;
+  d.manualAllocations=d.manualAllocations||{};d.manualAllocations[resourceId]=true;
   const lotEl=document.getElementById(`qaLot-${resourceId}-${index}`);
   const amtEl=document.getElementById(`qaAmt-${resourceId}-${index}`);
   d.lotAllocations=d.lotAllocations||{};
@@ -627,7 +648,7 @@ window.updateProductionDraft=(rebuildAllocations=false)=>{
   d.notes=document.getElementById("qdNotes")?.value||"";
   d.wastage=Number(document.getElementById("qdWaste")?.value||0);
   d.wastageReason=document.getElementById("qdWasteReason")?.value||"";
-  if(rebuildAllocations)d.lotAllocations={};
+  if(rebuildAllocations){d.lotAllocations={};d.manualAllocations={};}
   save();render();
 }
 window.cancelProductionDraft=()=>{save();nav("planner")}
