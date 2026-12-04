@@ -544,7 +544,7 @@ function renderProductionDraft(draft){
   <div class="row"><div><label>Wastage / lost pouches</label><input type="number" min="0" id="qdWaste" value="${Number(draft.wastage||0)}" onchange="updateProductionDraft()"></div>
   <div><label>Wastage reason</label><input id="qdWasteReason" value="${esc(draft.wastageReason||"")}" onchange="updateProductionDraft()"></div></div>
   <label>Production notes</label><textarea id="qdNotes" onchange="updateProductionDraft()">${esc(draft.notes||"")}</textarea>
-  <h3>Exact Supplier Lots</h3>
+  <h3>Exact Supplier Lots</h3><div class="actions"><button class="secondary" onclick="refreshSupplierAllocations()">Auto-allocate remaining stock</button></div>
   <div class="notice">Eligible lots are allocated earliest best-before first automatically. You can adjust the amounts, but every ingredient must be fully covered before the batch can be completed.</div>
   ${requirements.map(req=>renderLotAllocation(req,draft)).join("")}
   <h3>Packaging</h3>
@@ -651,6 +651,7 @@ window.updateProductionDraft=(rebuildAllocations=false)=>{
   if(rebuildAllocations){d.lotAllocations={};d.manualAllocations={};}
   save();render();
 }
+window.refreshSupplierAllocations=()=>{if(!confirm("Recalculate supplier lots? Check the proposed lots against ingredients actually used."))return;updateProductionDraft(true);}
 window.cancelProductionDraft=()=>{save();nav("planner")}
 function consumeExactAllocations(resourceId,allocations,finishedCode,date){
   const uses=[];
