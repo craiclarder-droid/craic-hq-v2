@@ -293,7 +293,7 @@ function render(){
   const map={dashboard,stock:stockView,planner:plannerView,resources:resourcesView,blends:blendsView,recipes:recipesView,production:productionView,orders:ordersView,customers:customersView,wholesale:wholesaleView,deliveries:deliveriesView,costing:costingView,reports:reportsView,traceability:traceabilityView,haccp:haccpView,settings:settingsView,backup:backupView};
   (map[currentView]||dashboard)();
   if(currentView==="dashboard") app.insertAdjacentHTML("afterbegin",dailyCommandCentre()+operationsAlerts());
-  if(currentView==="planner") app.insertAdjacentHTML("afterbegin",restockSuggestions());
+  if(currentView==="planner"){app.insertAdjacentHTML("afterbegin",restockSuggestions());app.insertAdjacentHTML("afterbegin",smartProductionPanel());smartForecast();}
   if(currentView==="customers") app.insertAdjacentHTML("afterbegin",customerInsights());
   if(currentView==="haccp") app.insertAdjacentHTML("afterbegin",cleaningPanel());
   if(currentView==="costing") app.insertAdjacentHTML("afterbegin",overheadPanel());
@@ -945,8 +945,8 @@ function reportsView(){
   <div class="metric-row"><span>Finished stock at production cost</span><b>${money(finishedStockCostValue())}</b></div>
   <div class="metric-row"><span>Finished stock at retail value</span><b>${money(finishedStockRetailValue())}</b></div></section>
   <section class="card"><h2>Low Stock</h2>${lowRes.length?`<table><tr><th>Resource</th><th>Available</th><th>Reorder level</th></tr>${lowRes.map(r=>`<tr><td>${esc(r.name)}</td><td>${fmt(r.qty)} ${r.unit}</td><td>${fmt(r.reorder)} ${r.unit}</td></tr>`).join("")}</table>`:"<p>No resources are below their reorder levels.</p>"}</section>
-  <section class="card"><h2>Production History</h2><table><tr><th>Date</th><th>Batch</th><th>Blend</th><th>Qty</th><th>Batch cost</th><th>Cost/pouch</th></tr>
-  ${db.productionRuns.slice().reverse().map(r=>`<tr><td>${r.date}</td><td>${r.batchCode}</td><td>${blend(r.blendId)?.name||""}</td><td>${r.qty}</td><td>${money(r.costSnapshot?.totalBatchCost||0)}</td><td>${money(r.costSnapshot?.costPerPouch||blendCost(r.blendId).total)}</td></tr>`).join("")}</table></section>
+  <section class="card"><h2>Production History</h2><table><tr><th>Date</th><th>Batch</th><th>Blend</th><th>Qty</th><th>Batch cost</th><th>Cost/pouch</th><th>Forecast</th></tr>
+  ${db.productionRuns.slice().reverse().map(r=>`<tr><td>${r.date}</td><td>${r.batchCode}</td><td>${blend(r.blendId)?.name||""}</td><td>${r.qty}</td><td>${money(r.costSnapshot?.totalBatchCost||0)}</td><td>${money(r.costSnapshot?.costPerPouch||blendCost(r.blendId).total)}</td><td>${r.opening?"Opening stock":`<button class="secondary" onclick="toggleForecastExclusion(\'${r.id}\')">${r.forecastExcluded?"Include":"Exclude"}</button>`}</td></tr>`).join("")}</table></section>
   <section class="card"><h2>HACCP Records</h2><table><tr><th>Date</th><th>Type</th><th>By</th><th>Result</th><th>Notes</th></tr>${db.haccp.slice().reverse().map(h=>`<tr><td>${h.date}</td><td>${h.type}</td><td>${esc(h.by)}</td><td>${h.result}</td><td>${esc(h.notes)}</td></tr>`).join("")}</table></section>`;
 }
 
@@ -1100,6 +1100,33 @@ function dailyCommandCentre(){
  const queue=db.productionPlans.flatMap(p=>(p.items||[]).filter(i=>["Pending","In Progress","Planned"].includes(i.status)));
  return '<section class="card"><h2>Start here — daily tasks</h2><p>Choose what you need to do next.</p><div class="actions">'+[['deliveries','Receive ingredients'],['planner','Plan a restock'],['production','Make products'],['orders','Dispatch an order'],['haccp','Food safety & cleaning'],['backup','Export a backup']].map(([v,label])=>'<button onclick="nav(\''+v+'\')">'+label+'</button>').join('')+'</div><p>'+low.length+' resources at or below reorder level · '+queue.length+' queued production items</p>'+low.map(r=>'<p>'+esc(r.name)+' — '+fmt(r.qty)+' '+esc(r.unit)+' remaining</p>').join('')+'</section>';
 }
+
+function adaptiveProductionSplit(blends,runs,total,asOf){
+ const end=Date.parse(asOf), windows=[[0,14,.5],[14,30,.3],[30,90,.2]];
+ const counts=windows.map(([lo,hi,weight])=>{
+  const quantities=blends.map(b=>runs.filter(r=>!r.opening&&!r.forecastExcluded&&r.blendId===b.id&&Number(r.qty)>0&&Number.isFinite(Number(r.qty))&&((end-Date.parse(r.date))/86400000)>=lo&&((end-Date.parse(r.date))/86400000)<hi).reduce((s,r)=>s+Number(r.qty),0));
+  return {quantities,weight,sum:quantities.reduce((a,b)=>a+b,0)};
+ });
+ const valid=counts.filter(w=>w.sum>0), weight=valid.reduce((s,w)=>s+w.weight,0);
+ const rows=blends.map((b,i)=>{const share=weight?valid.reduce((s,w)=>s+w.weight*w.quantities[i]/w.sum,0)/weight:1/blends.length;return {id:b.id,name:b.name,share,qty:Math.floor(total*share),fraction:total*share-Math.floor(total*share)}});
+ let left=total-rows.reduce((s,r)=>s+r.qty,0);
+ for(const row of [...rows].sort((a,b)=>b.fraction-a.fraction)){if(left<=0)break;row.qty++;left--}
+ return {rows,hasHistory:valid.length>0};
+}
+function smartProductionPanel(){
+ return '<section class="card"><h2>Smart Production Planner</h2><p>Adaptive forecast from actual completed production: last 14 days 50%, previous 16 days 30%, previous 60 days 20%. Empty periods are ignored. Opening stock and excluded batches are ignored. Production is a proxy for demand, not recorded sales.</p><label>Planning mode</label><select id="smartMode" onchange="smartForecast()"><option value="production">Production — total pouches</option><option value="market">Market — expected revenue (£)</option></select><label>Total pouches / expected revenue (£)</label><input id="smartTotal" type="number" min="0" value="150" oninput="smartForecast()"><label>Market average price per pouch (£)</label><input id="smartPrice" type="number" min="0.01" step="0.01" value="4" oninput="smartForecast()"><label>Market extra stock buffer (%)</label><input id="smartBuffer" type="number" min="0" max="100" value="0" oninput="smartForecast()"><button onclick="smartForecast()">Calculate split</button><div id="smartResult"></div><button class="secondary" onclick="smartForecast(true)">Copy quantities into production plan</button><p>Market quantities are what to take, not necessarily what to make. Deduct any stock you already have before saving. Existing stock and plans are not changed by calculating.</p></section>';
+}
+window.smartForecast=(apply=false)=>{
+ const mode=document.getElementById("smartMode").value,raw=document.getElementById("smartTotal").value,amount=Number(raw),price=Number(document.getElementById("smartPrice").value),buffer=Number(document.getElementById("smartBuffer").value),out=document.getElementById("smartResult");
+ const total=mode==="market"?Math.ceil(amount/price*(1+buffer/100)):amount;
+ if(!raw.trim()||!Number.isSafeInteger(total)||total<0||total>1000000||(mode==="market"&&(!(price>0)||!Number.isFinite(buffer)||buffer<0||buffer>100))){out.textContent="Enter valid quantities, price and buffer.";return}
+ const result=adaptiveProductionSplit(activeBlends(),db.productionRuns,total,today());
+ if(!result.rows.length){out.textContent="No active blends.";return}
+ out.innerHTML='<p><b>'+total+' pouches</b> · '+(result.hasHistory?'Based on recent production':'No recent history — equal split')+'</p><table><tr><th>Blend</th><th>Share</th><th>Pouches</th></tr>'+result.rows.map(r=>'<tr><td>'+esc(r.name)+'</td><td>'+(r.share*100).toFixed(1)+'%</td><td>'+r.qty+'</td></tr>').join('')+'</table>';
+ if(apply){if(currentPlan()){alert("An active plan already exists. Finish or clear it before copying a new forecast, to protect queued work.");return}if(!confirm("Replace unsaved planner quantities with this forecast? Nothing is saved until you save the plan."))return;for(const r of result.rows){const input=document.getElementById("pq-"+r.id);if(input)input.value=r.qty}}
+};
+window.toggleForecastExclusion=id=>{const r=db.productionRuns.find(r=>r.id===id);if(!r||r.opening)return; if(!confirm(r.forecastExcluded?"Include this batch in future forecasts?":"Exclude this exceptional batch from future forecasts? Production and traceability records remain unchanged."))return;r.forecastExcluded=!r.forecastExcluded;logActivity("Forecast exclusion changed",r.batchCode+": "+(r.forecastExcluded?"Excluded":"Included"));save();render()};
+
 function restockSuggestions(){
  const rows=db.stock.filter(s=>blend(s.blendId)?.active!==false&&blend(s.blendId)).map(s=>{
  const target=Number(s.restockTarget??s.low??0),onHand=Number(s.qty||0);
