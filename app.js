@@ -599,6 +599,7 @@ function renderLotAllocation(req,draft){
   return `<div class="batch-choice">
     <div><b>${esc(r?.name||req.resourceId)}</b> — need ${fmt(req.required)} ${esc(r?.unit||"")}</div>
     <div class="badge ${statusClass}">${statusText}</div>
+    ${availableLots(req.resourceId).filter(l=>l.bestBefore&&l.bestBefore<today()).map(l=>`<p class="bad">Excluded: ${esc(l.supplierBatch)} — ${fmt(l.remaining)} ${esc(r?.unit||"")} — best before ${esc(l.bestBefore)}</p>`).join("")}
     ${allocations.map((a,i)=>{
       const l=lot(a.lotId);
       return `<div class="batch-line">
@@ -801,10 +802,22 @@ function deliveriesView(){
   ${db.ingredientBatches.slice().reverse().map(d=>{
     const used=Number(d.remaining)<Number(d.quantity) || db.productionRuns.some(r=>(r.inputs||r.ingredients||[]).some(i=>i.lotId===d.id));
     return `<tr><td>${d.receivedDate}</td><td>${resource(d.resourceId)?.name||""}</td><td><b>${esc(d.supplierBatch)}</b></td><td>${fmt(d.quantity)}</td><td>${fmt(d.remaining)}</td><td>${esc(d.supplier)}</td><td>${esc(d.bestBefore||"Not recorded")}</td><td>${money(d.cost||0)}</td><td>${d.quantity>0?(Number(d.cost||0)/Number(d.quantity)).toFixed(6):"—"}</td>
-    <td><button onclick="correctLotCost(\'${d.id}\')">Correct cost</button>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
+    <td><button onclick="correctLotCost(\'${d.id}\')">Correct cost</button><button onclick="correctLotBestBefore('${d.id}')">Correct best before</button>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
   }).join("")}</table></section>`;
 }
-function saveLot(mode){const resourceId=document.getElementById("dRes").value,r=resource(resourceId),qty=Number(document.getElementById("dQty").value);let supplierBatch=document.getElementById("dBatch").value.trim();if(!Number.isFinite(qty)||qty<=0)return alert("Enter a valid quantity.");if(!Number.isFinite(Number(document.getElementById("dCost").value))||Number(document.getElementById("dCost").value)<0)return alert("Enter a valid cost.");if(!supplierBatch)return alert("Supplier batch code is required for traceability.");const d={id:uid("LOT"),receivedDate:document.getElementById("dDate").value,resourceId,quantity:qty,remaining:qty,cost:Number(document.getElementById("dCost").value),supplier:document.getElementById("dSupplier").value,supplierBatch,bestBefore:document.getElementById("dBBE").value,notes:document.getElementById("dNotes").value,entryType:mode};db.ingredientBatches.push(d);db.deliveries.push({...d});r.supplier=d.supplier||r.supplier;if(d.cost>0)r.costPerUnit=d.cost/qty;recalcResourceQty(resourceId);logActivity(mode,`${r.name}: ${qty} ${r.unit}, lot ${supplierBatch}`,d.receivedDate);db.movements.push({id:uid("MOV"),date:d.receivedDate,type:mode==="Opening Balance"?"OPENING RESOURCE IN":"RESOURCE IN",blendId:"",resourceId,qty,batchCode:"",supplierBatch,lotId:d.id,notes:mode==="Opening Balance"?"Opening balance":`Delivery from ${d.supplier}`});save();render()}
+window.correctLotBestBefore=(id)=>{
+ const l=lot(id);if(!l)return;
+ if(Number(l.remaining)<Number(l.quantity)||db.productionRuns.some(r=>(r.inputs||r.ingredients||[]).some(i=>i.lotId===id)))return alert("Used lot: review historical traceability before correcting.");
+ const next=prompt("Enter verified supplier best-before date (YYYY-MM-DD)",l.bestBefore||"");if(next===null)return;
+ if(!/^\d{4}-\d{2}-\d{2}$/.test(next)||!Number.isFinite(Date.parse(next))||new Date(next).toISOString().slice(0,10)!==next)return alert("Enter a valid date in YYYY-MM-DD format.");
+ if(next===l.bestBefore)return;
+ const reason=prompt("Reason for correction (check original supplier label)");if(!reason?.trim())return;
+ const old=l.bestBefore||"Not recorded";l.bestBefore=next;
+ for(const d of db.deliveries)if(d.id===id)d.bestBefore=next;
+ logActivity("Best before corrected",resource(l.resourceId)?.name+" / "+l.supplierBatch+" / "+id+": "+old+" → "+next+"; "+reason.trim());
+ save();render();
+}
+function saveLot(mode){const resourceId=document.getElementById("dRes").value,r=resource(resourceId),qty=Number(document.getElementById("dQty").value);let supplierBatch=document.getElementById("dBatch").value.trim();if(!Number.isFinite(qty)||qty<=0)return alert("Enter a valid quantity.");if(!Number.isFinite(Number(document.getElementById("dCost").value))||Number(document.getElementById("dCost").value)<0)return alert("Enter a valid cost.");if(!supplierBatch)return alert("Supplier batch code is required for traceability.");const bbe=document.getElementById("dBBE").value;if(r?.type==="Ingredient"&&bbe&&bbe<today()&&!confirm("This best-before date is in the past. This lot will be excluded from production. Save anyway?"))return;const d={id:uid("LOT"),receivedDate:document.getElementById("dDate").value,resourceId,quantity:qty,remaining:qty,cost:Number(document.getElementById("dCost").value),supplier:document.getElementById("dSupplier").value,supplierBatch,bestBefore:document.getElementById("dBBE").value,notes:document.getElementById("dNotes").value,entryType:mode};db.ingredientBatches.push(d);db.deliveries.push({...d});r.supplier=d.supplier||r.supplier;if(d.cost>0)r.costPerUnit=d.cost/qty;recalcResourceQty(resourceId);logActivity(mode,`${r.name}: ${qty} ${r.unit}, lot ${supplierBatch}`,d.receivedDate);db.movements.push({id:uid("MOV"),date:d.receivedDate,type:mode==="Opening Balance"?"OPENING RESOURCE IN":"RESOURCE IN",blendId:"",resourceId,qty,batchCode:"",supplierBatch,lotId:d.id,notes:mode==="Opening Balance"?"Opening balance":`Delivery from ${d.supplier}`});save();render()}
 window.addDelivery=()=>saveLot("Delivery received")
 window.addOpeningBalance=()=>saveLot("Opening Balance")
 
