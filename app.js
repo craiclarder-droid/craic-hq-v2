@@ -790,11 +790,95 @@ window.completeOrder=()=>{
   db.orders.push(order);logActivity("Order completed",`${db.customers.find(c=>c.id===order.customerId)?.business||""}: ${qty} x ${run.batchCode}`,order.date);db.movements.push({id:uid("MOV"),date:order.date,type:"FINISHED OUT",blendId:run.blendId,resourceId:"",qty:-qty,batchCode:run.batchCode,notes:`Order to ${db.customers.find(c=>c.id===order.customerId)?.business||""}`});save();render()
 }
 
+// Read-only comparison from recorded supplier lots; never changes stock or costing.
+function deliveryPriceDate(value){
+  if(typeof value!=="string"||!/^\d{4}-\d{2}-\d{2}$/.test(value))return false;
+  const ms=Date.parse(value);
+  return Number.isFinite(ms)&&new Date(ms).toISOString().slice(0,10)===value;
+}
+function paidDeliveryPrice(value){
+  if((typeof value!=="number"&&typeof value!=="string")||String(value).trim()==="")return null;
+  const n=Number(value);return Number.isFinite(n)&&n>0?n:null;
+}
+function deliveryPriceBasis(unit){
+  const raw=String(unit||"").trim(),normal=raw.toLowerCase();
+  if(normal==="g")return {factor:1000,label:"kg"};
+  if(normal==="ml")return {factor:1000,label:"litre"};
+  return {factor:1,label:raw||"unit"};
+}
+function compareDeliveryPrice(lots,resourceId,receivedDate,quantity,cost,unit){
+  if(!resourceId||!deliveryPriceDate(receivedDate))return {status:"date"};
+  const basis=deliveryPriceBasis(unit);
+  let previous=null;
+  for(const l of Array.isArray(lots)?lots:[]){
+    if(!l||l.resourceId!==resourceId||/opening\s*(balance|stock)/i.test(String(l.entryType||""))||
+      !deliveryPriceDate(l.receivedDate)||l.receivedDate>receivedDate)continue;
+    const oldQty=paidDeliveryPrice(l.quantity),oldCost=paidDeliveryPrice(l.cost);
+    if(oldQty===null||oldCost===null)continue;
+    const oldRate=oldCost/oldQty;
+    if(!Number.isFinite(oldRate)||oldRate<=0||!Number.isFinite(oldRate*basis.factor))continue;
+    // Later array entries win on a date tie; actual calendar date wins otherwise.
+    if(!previous||l.receivedDate>=previous.date)previous={date:l.receivedDate,supplier:String(l.supplier||"").trim(),rate:oldRate,unit:String(l.purchaseUnit||l.unit||"").trim(),quantity:oldQty,cost:oldCost};
+  }
+  if(!previous)return {status:"no-history",basis};
+  if(previous.unit&&previous.unit.toLowerCase()!==String(unit||"").trim().toLowerCase())return {status:"different-unit",previous,basis};
+  const q=paidDeliveryPrice(quantity),c=paidDeliveryPrice(cost);
+  if(q===null||c===null)return {status:"waiting",previous,basis};
+  const rate=c/q,change=rate-previous.rate;
+  const tolerance=Math.max(Math.abs(rate),Math.abs(previous.rate))*1e-10;
+  const percent=change/previous.rate*100,orderDelta=c-previous.rate*q;
+  if(!Number.isFinite(rate)||rate<=0||!Number.isFinite(percent)||!Number.isFinite(orderDelta)||!Number.isFinite(rate*basis.factor))return {status:"waiting",previous,basis};
+  return {status:Math.abs(change)<=tolerance?"unchanged":change>0?"increase":"decrease",previous,basis,rate,percent,orderDelta};
+}
+function deliveryPriceDisplay(rate,basis){
+  return new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:2,maximumFractionDigits:6}).format(rate*basis.factor)+" / "+basis.label;
+}
+function refreshDeliveryPriceAlert(){
+  const box=document.getElementById("dPriceAlert"),label=document.getElementById("dQuantityLabel");
+  if(!box||!label)return;
+  const get=id=>document.getElementById(id)?.value??"";
+  const r=resource(get("dRes"));
+  label.textContent=r?.unit?"Quantity ("+r.unit+")":"Quantity";
+  const result=compareDeliveryPrice(db.ingredientBatches,r?.id,get("dDate"),get("dQty"),get("dCost"),r?.unit);
+  const {status,previous,basis}=result;
+  let title="Price check",details="",note="";
+  if(status==="date")details="Choose a resource and valid received date.";
+  else if(status==="no-history")details="No earlier paid delivery recorded for this resource. A paid delivery will establish a comparison.";
+  else if(status==="different-unit")details="Previous delivery used "+previous.unit+", rather than "+r.unit+". Check the units before comparing prices.";
+  else {
+    const old=deliveryPriceDisplay(previous.rate,basis),where=previous.supplier?" from "+previous.supplier:" (supplier not recorded)";
+    const date=previous.date.split("-").reverse().join("/");
+    const currentSupplier=get("dSupplier").trim().toLowerCase();
+    const different=currentSupplier&&previous.supplier&&currentSupplier!==previous.supplier.toLowerCase();
+    const supplierNote=different?" Different supplier - this compares purchase costs, not an increase by that supplier.":"";
+    note="Last priced delivery: "+date+where+"."+supplierNote+" Check quantity units, VAT and delivery charges are on the same basis.";
+    if(!previous.unit)note+=" Older records use the resource's current unit.";
+    if(status==="waiting")details="Previous price: "+old+". Enter quantity and cost paid to compare.";
+    else{
+      const sign=status==="increase"?"+":status==="decrease"?"−":"";
+      const pct=Math.abs(result.percent),pctText=pct>0&&pct<0.01?"<0.01%":pct.toLocaleString("en-GB",{maximumFractionDigits:2})+"%";
+      title=status==="increase"?"Price increase":status==="decrease"?"Price decrease":"Price unchanged";
+      details=old+" → "+deliveryPriceDisplay(result.rate,basis);
+      if(status!=="unchanged"){
+        const extra=Math.abs(result.orderDelta),costText=extra<0.005?"less than 1p":money(extra);
+        details+=" ("+sign+pctText+"). "+costText+(status==="increase"?" more":" less")+" for this quantity than the previous unit price.";
+      }else details+=". Same unit cost.";
+    }
+  }
+  box.className="summary-box "+(status==="increase"?"bad":status==="decrease"?"good":"");
+  box.style.background=status==="increase"?"var(--bad,#ffe4e4)":status==="decrease"?"var(--good,#e9f7ea)":"#fff";
+  box.style.borderColor=status==="increase"?"#b54848":status==="decrease"?"#548854":"var(--line,#d9d1c3)";
+  box.querySelector("strong").textContent=title;
+  box.querySelector("[data-price-details]").textContent=details;
+  box.querySelector("[data-price-note]").textContent=note;
+  box.querySelector("[data-price-note]").hidden=!note;
+}
 function deliveriesView(){
   app.innerHTML=`<section class="card"><h2>Record Delivery / Supplier Lot</h2>
   <div class="row"><div><label>Date received</label><input id="dDate" type="date" value="${today()}"></div>
   <div><label>Resource</label><select id="dRes">${options(activeResources(),"id","name")}</select></div>
-  <div><label>Quantity</label><input id="dQty" type="number" step="0.01"></div><div><label>Cost paid</label><input id="dCost" type="number" step="0.01"></div></div>
+  <div><label id="dQuantityLabel" for="dQty">Quantity</label><input id="dQty" type="number" step="0.01"></div><div><label for="dCost">Cost paid (£)</label><input id="dCost" type="number" step="0.01"></div></div>
+  <div id="dPriceAlert" class="summary-box" role="status" aria-live="polite" aria-atomic="true" style="overflow-wrap:anywhere"><strong>Price check</strong><p data-price-details style="margin:6px 0"></p><p data-price-note class="small" style="margin:6px 0 0"></p></div>
   <div class="row"><div><label>Supplier</label><input id="dSupplier" list="supplierNames"><datalist id="supplierNames">${[...new Set([...db.resources.map(r=>r.supplier),...db.ingredientBatches.map(l=>l.supplier)].filter(Boolean))].sort().map(s=>`<option value="${esc(s)}"></option>`).join("")}</datalist></div><div><label>Supplier batch code</label><input id="dBatch"></div>
   <div><label>Best before</label><input id="dBBE" type="date"></div></div>
   <label>Notes</label><textarea id="dNotes"></textarea><div class="actions"><button onclick="addDelivery()">Save delivery lot</button><button class="secondary" onclick="addOpeningBalance()">Save as opening balance</button></div></section>
@@ -804,6 +888,10 @@ function deliveriesView(){
     return `<tr><td>${d.receivedDate}</td><td>${resource(d.resourceId)?.name||""}</td><td><b>${esc(d.supplierBatch)}</b></td><td>${fmt(d.quantity)}</td><td>${fmt(d.remaining)}</td><td>${esc(d.supplier)}</td><td>${esc(d.bestBefore||"Not recorded")}</td><td>${money(d.cost||0)}</td><td>${d.quantity>0?(Number(d.cost||0)/Number(d.quantity)).toFixed(6):"—"}</td>
     <td><button onclick="correctLotCost(\'${d.id}\')">Correct cost</button><button onclick="correctLotBestBefore('${d.id}')">Correct best before</button>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
   }).join("")}</table></section>`;
+  for(const id of ["dRes","dDate","dQty","dCost","dSupplier"]){
+    const field=document.getElementById(id);field.addEventListener("input",refreshDeliveryPriceAlert);field.addEventListener("change",refreshDeliveryPriceAlert);
+  }
+  refreshDeliveryPriceAlert();
 }
 window.correctLotBestBefore=(id)=>{
  const l=lot(id);if(!l)return;
