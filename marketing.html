@@ -30,8 +30,12 @@ header button{color:#152e25;-webkit-text-fill-color:#152e25}#voice[aria-pressed=
 .ideacard .direction:nth-child(1){background:#f6faea}
 #recommendation{scroll-margin-top:100px}.editor-actions{margin:12px 0}
 @media(max-width:500px){.direction-grid{grid-template-columns:1fr}.direction button{flex:1}}
+
+.calendar-key{background:#fff;border:1px solid #d2dbd0;border-radius:10px;padding:9px 11px;margin:8px 0 12px;font-size:13px;color:#152e25}
+.calendar-key>strong{display:block;margin:0 0 5px;font-size:13px}.calendar-key-items{display:flex;align-items:center;flex-wrap:wrap;gap:6px 13px}.calendar-key-item{display:inline-flex;align-items:center;gap:5px;max-width:100%;line-height:1.3}.calendar-key-item .dot{width:11px;height:11px;flex:0 0 11px}
+.calendar-key small{display:block;margin-top:6px;font-size:12px;color:#52665d}
 </style>
-<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1><small style="color:#c7dbd0">Version 1.4 · Cloud sync</small>
+<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1><small style="color:#c7dbd0">Version 1.4.1 · Cloud sync</small>
 <form id="capture" class="row"><textarea id="quick" rows="5" placeholder="What happened today? Write or dictate as much as you like." aria-label="New idea"></textarea><p id="draftStatus" aria-live="polite"></p><div class="row capture-actions"><button type="button" id="keyboard">🎙 Keyboard dictation</button><button type="button" id="voice" aria-pressed="false">Browser mic</button><button type="submit" class="lime" id="bankIdea">Save idea</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
 <article id="cloudPanel"><h2 style="margin:0">Marketing cloud</h2><p id="cloudStatus" role="status" aria-live="polite">Checking cloud availability…</p><div class="row" id="cloudActions"></div></article><p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the web address in Safari.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><button type="button" id="rawBackup" hidden>Download original saved data</button><button type="button" id="repairMenus" hidden>Recover affected drafts</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
 <nav id="nav"></nav><main id="main"></main>
@@ -250,6 +254,7 @@ const stageActions={Idea:'Move to filming',Film:'Mark filmed',Edit:'Move to fina
 const stageNext={Idea:'Film',Film:'Edit',Edit:'Draft',Draft:'Ready',Ready:'Scheduled',Scheduled:'Posted',Posted:'Reviewed'};
 const stageClass=p=>'stage-'+p.status.toLowerCase();
 const tag=p=>'<span class="tag '+stageClass(p)+'">'+esc(stageNames[p.status]||p.status)+'</span>';
+const calendarKey=()=>'<div class="calendar-key" role="group" aria-label="Calendar colour key"><strong>Colour key</strong><div class="calendar-key-items">'+[['Idea',stageNames.Idea],['Film',stageNames.Film],['Edit',stageNames.Edit],['Draft',stageNames.Draft],['Ready',stageNames.Ready],['Scheduled',stageNames.Scheduled],['Posted','Posted / reviewed']].map(([status,label])=>'<span class="calendar-key-item"><span class="dot '+stageClass({status})+'" aria-hidden="true"></span>'+esc(label)+'</span>').join('')+'</div><small>Each dot represents a post; + shows extra posts. Tap a date for details.</small></div>';
 const isDone=p=>['Posted','Reviewed'].includes(p.status);
 const keys=['title',...Object.keys(options),'notes','clip','caption','lesson'];
 const fresh=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(options[k])?options[k][0]:'']));
@@ -515,10 +520,10 @@ function render(){if(cloudMode&&!cloudViewOpen)return;
  if(page==='Calendar'){
  const end=monthMove(month,1),start=monday(month),last=shift(end,-1),cells=Math.round((Date.parse(shift(monday(last),7))-Date.parse(start))/86400000);
  const monthItems=items.filter(p=>p.date>=month&&p.date<end);
- html='<div class="row">'+button('← Previous','mprev')+button('This month','mnow')+button('Next →','mnext')+button('Week view','weekview')+'</div><h2>'+monthLabel(month)+'</h2><p class="status-line">'+monthItems.length+' planned · '+monthItems.filter(p=>p.status==='Ready').length+' made · '+monthItems.filter(p=>p.status==='Scheduled').length+' scheduled · '+monthItems.filter(isDone).length+' posted</p><div class="month-grid">';
+ html='<div class="row">'+button('← Previous','mprev')+button('This month','mnow')+button('Next →','mnext')+button('Week view','weekview')+'</div><h2>'+monthLabel(month)+'</h2><p class="status-line">'+monthItems.length+' planned · '+monthItems.filter(p=>p.status==='Ready').length+' made · '+monthItems.filter(p=>p.status==='Scheduled').length+' scheduled · '+monthItems.filter(isDone).length+' posted</p>'+calendarKey()+'<div class="month-grid">';
  for(const d of ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'])html+='<div class="dow">'+d+'</div>';
  for(let i=0;i<cells;i++){const d=shift(start,i),ps=items.filter(p=>p.date===d),classes='calday '+(d<month||d>=end?'offmonth ':'')+(d===today()?'today ':'')+(d===selectedDay?'selected':'');
- html+='<button type="button" class="'+classes+'" data-act="day" data-id="'+d+'" aria-label="'+esc(uk(d)+', '+ps.length+' posts')+'"><span class="num">'+Number(d.slice(8))+'</span><span class="dots">'+ps.slice(0,5).map(p=>'<span class="dot '+stageClass(p)+'"></span>').join('')+(ps.length>5?'<small>+'+(ps.length-5)+'</small>':'')+'</span>'+ps.slice(0,2).map(p=>'<span class="calpost">'+esc(p.title)+'</span>').join('')+'</button>'}
+ html+='<button type="button" class="'+classes+'" data-act="day" data-id="'+d+'" aria-label="'+esc(uk(d)+', '+ps.length+' posts'+(ps.length?': '+ps.map(p=>stageNames[p.status]||p.status).join(', '):''))+'"><span class="num">'+Number(d.slice(8))+'</span><span class="dots">'+ps.slice(0,5).map(p=>'<span class="dot '+stageClass(p)+'"></span>').join('')+(ps.length>5?'<small>+'+(ps.length-5)+'</small>':'')+'</span>'+ps.slice(0,2).map(p=>'<span class="calpost">'+esc(p.title)+'</span>').join('')+'</button>'}
  html+='</div><article><div class="row"><h3 style="flex:1">'+uk(selectedDay)+'</h3>'+button('+ Add post','new',selectedDay)+'</div>'+ (items.filter(p=>p.date===selectedDay).map(postRow).join('')||'<p>No post planned for this date.</p>')+'</article><h3>Month agenda</h3>';
  for(const d of new Set(monthItems.map(p=>p.date)))html+='<div class="agenda-day"><h3>'+uk(d)+'</h3>'+monthItems.filter(p=>p.date===d).map(postRow).join('')+'</div>';
  if(!monthItems.length)html+='<p>No posts in this month.</p>';
