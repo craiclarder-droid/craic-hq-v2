@@ -31,9 +31,9 @@ header button{color:#152e25;-webkit-text-fill-color:#152e25}#voice[aria-pressed=
 #recommendation{scroll-margin-top:100px}.editor-actions{margin:12px 0}
 @media(max-width:500px){.direction-grid{grid-template-columns:1fr}.direction button{flex:1}}
 </style>
-<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1><small style="color:#c7dbd0">Version 1.3 · Idea studio</small>
+<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1><small style="color:#c7dbd0">Version 1.4 · Cloud sync</small>
 <form id="capture" class="row"><textarea id="quick" rows="5" placeholder="What happened today? Write or dictate as much as you like." aria-label="New idea"></textarea><p id="draftStatus" aria-live="polite"></p><div class="row capture-actions"><button type="button" id="keyboard">🎙 Keyboard dictation</button><button type="button" id="voice" aria-pressed="false">Browser mic</button><button type="submit" class="lime" id="bankIdea">Save idea</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
-<p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the web address in Safari.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><button type="button" id="rawBackup" hidden>Download original saved data</button><button type="button" id="repairMenus" hidden>Recover affected drafts</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
+<article id="cloudPanel"><h2 style="margin:0">Marketing cloud</h2><p id="cloudStatus" role="status" aria-live="polite">Checking cloud availability…</p><div class="row" id="cloudActions"></div></article><p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the web address in Safari.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><button type="button" id="rawBackup" hidden>Download original saved data</button><button type="button" id="repairMenus" hidden>Recover affected drafts</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
 <nav id="nav"></nav><main id="main"></main>
 <dialog id="editor"><form id="edit" novalidate>
 <div id="editorHead"><div class="row"><h2 style="flex:1">Your post</h2><button type="button" id="cancel">Close</button><button type="submit" class="primary" id="saveTop">Save post</button></div><p id="warn" role="alert"></p><button type="button" id="editorRecovery" hidden>Download recovery copy</button></div>
@@ -48,18 +48,195 @@ header button{color:#152e25;-webkit-text-fill-color:#152e25}#voice[aria-pressed=
 <textarea id="output" aria-label="Brief to copy" readonly hidden></textarea>
 </form></dialog>
 <footer><details><summary>Data & backups</summary>
-<p>Saved in this browser only, separately from HQ records. Back up before switching devices or clearing data. The backup includes your notes and imported results. Keep it private.</p>
+<p>Local mode saves in this browser. Cloud mode saves under your verified Craic HQ login, separately from HQ business records. Back up before switching devices or clearing data. The backup includes your notes and imported results. Keep it private.</p>
 <button id="backup">Download backup</button>
 <label>Restore a Marketing backup<input type="file" id="restore" accept=".json"></label>
 <label>Import Meta Instagram CSV • English headers, US dates<input type="file" id="csv" accept=".csv"></label>
 <label>Export date<input type="date" id="asof"></label>
 <p id="imports"></p></details>
-<small>Nothing is published automatically. Browser dictation may use your browser’s speech service. Marketing records stay in this browser unless you export them.</small></footer>
+<small>Nothing is published automatically. Browser dictation may use your browser’s speech service. Marketing records remain local unless you explicitly enable cloud sync or export a backup.</small></footer>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
-const key='craic.marketing.v1';
+const SUPABASE_URL = "https://svbappqtjnkivjbcxcpg.supabase.co";
+const SUPABASE_KEY = "sb_publishable_ZzpDMdUmxkcHu00qnaA4QA_OBaT5KJi";
+const legacyKey='craic.marketing.v1',key=legacyKey;
+let cloudMode=false,cloudSync=null;try{cloudMode=localStorage.getItem(legacyKey+'.cloud.enabled')==='1'}catch{}
+/* Separate Marketing sync, staged only. No stock/HQ table calls. */
+class MarketingCloud {
+ constructor({sdk,storage,validate,getLocal,onState,onAdopt,onLock,onEnable,enabled=false}){
+  Object.assign(this,{sdk,storage,validate,getLocal,onState,onAdopt,onLock,onEnable});
+  this.enabled=enabled;this.state=enabled?'locked':'local';this.owner=null;this.revision=null;this.epoch=0;this.observed=undefined;this.remote=null;this.pending=null;
+  this.mark='craic.marketing.v1.cloud.enabled';
+ }
+ canonical(v){return JSON.stringify(v,(_,x)=>x&&typeof x==='object'&&!Array.isArray(x)?Object.fromEntries(Object.keys(x).sort().map(k=>[k,x[k]])):x)}
+ same(a,b){return this.canonical(a)===this.canonical(b)}
+ pendingKey(owner){return 'craic.marketing.v1.cloud.pending:'+encodeURIComponent(owner)}
+ scope(owner,epoch){return this.epoch===epoch&&(this.observed===undefined||this.observed===owner)}
+ set(state,text){this.state=state;this.onState({state,text,enabled:this.enabled,owner:this.owner,remote:this.remote,pending:this.pending})}
+ reset(text='Cloud account changed. Reconnect before opening Marketing records.'){
+  this.epoch++;this.owner=null;this.revision=null;this.remote=null;this.pending=null;
+  if(this.enabled){this.onLock();this.set('locked',text)}else this.set('local',text);
+ }
+ start(){
+  if(!this.sdk){if(this.enabled){this.onLock();this.set('locked','Cloud client unavailable. Your saved cloud and recovery copies are untouched.')}else this.set('local','Local only. Cloud service unavailable.');return}
+  try{
+   this.sdk.auth.onAuthStateChange((event,session)=>{
+    const id=session?.user?.id??null,changed=this.observed!==undefined&&this.observed!==id;
+    this.observed=id;
+    if(event==='SIGNED_OUT'||changed||(this.owner&&id!==this.owner))this.reset();
+   });
+  }catch{this.sdk=null;this.reset('Could not monitor your account. Reconnect later.');return}
+  if(this.enabled){this.onLock();void this.inspect();}
+  else this.set('local','Saved on this device. Connect with your existing Craic HQ login to enable cloud sync.');
+ }
+ async identity(epoch){
+  const r=await this.sdk.auth.getUser();const id=r.data?.user?.id;
+  if(r.error||typeof id!=='string'||!id||!this.scope(id,epoch))throw Error('Craic HQ login could not be verified.');
+  return id;
+ }
+ async verify(owner,epoch){return await this.identity(epoch)===owner&&this.scope(owner,epoch)}
+ loadPending(owner){
+  const raw=this.storage.getItem(this.pendingKey(owner));if(raw===null)return null;
+  const p=JSON.parse(raw);
+  if(p.owner!==owner||!this.rev(p.revision,true)||!this.validate(p.document))throw Error('Pending edit needs private recovery.');
+  return p;
+ }
+ rev(v,zero=false){return typeof v==='string'&&(zero?/^(0|[1-9][0-9]{0,17})$/:/^[1-9][0-9]{0,17}$/).test(v)}
+ async fetch(owner,epoch){
+  const res=await this.sdk.rpc('craic_marketing_read_v1');
+  if(!this.scope(owner,epoch))return null;
+  if(res.error||!res.data||res.data.owner!==owner||!await this.verify(owner,epoch))throw Error('Cloud read could not be verified.');
+  if(!this.scope(owner,epoch))return null;
+  if(res.data.status==='missing')return {missing:true};
+  if(res.data.status!=='ok'||!this.rev(res.data.revision)||!this.validate(res.data.document))throw Error('Cloud record is invalid; nothing was changed.');
+  return {revision:res.data.revision,document:res.data.document};
+ }
+ async inspect(){
+  if(!this.sdk){this.set(this.enabled?'locked':'local','Cloud client unavailable.');return false}
+  const epoch=++this.epoch;this.owner=null;this.remote=null;this.pending=null;this.revision=null;
+  if(this.enabled)this.onLock();
+  this.set('checking','Checking your Craic HQ account and Marketing cloud…');
+  try{
+   const owner=await this.identity(epoch);if(!this.scope(owner,epoch))return false;
+   const remote=await this.fetch(owner,epoch);if(!remote||!this.scope(owner,epoch))return false;
+   this.owner=owner;this.remote=remote;
+   if(!this.enabled){this.set('choice',remote.missing?'This account has no Marketing cloud copy yet. Start with the saved ideas and results on this device.':'Your account already has a Marketing cloud copy. Choose how to connect this device; the original device copy will be retained.');return true}
+   const pending=this.loadPending(owner);this.pending=pending;
+   if(pending&&!remote.missing&&this.same(pending.document,remote.document)){
+    this.storage.removeItem(this.pendingKey(owner));this.pending=null;this.adopt(remote);return true;
+   }
+   if(pending){
+    if(pending.revision===(remote.missing?'0':remote.revision)){this.set('pending','An unsynced edit is preserved. You can retry the same revision without overwriting another device.');return true}
+    this.set('conflict','The cloud changed on another device. Your local edit is preserved separately; nothing has been overwritten.');return false;
+   }
+   if(remote.missing){this.set('locked','No Marketing cloud record was found. No data was created from this browser.');return false}
+   this.adopt(remote);return true;
+  }catch(e){if(this.epoch===epoch){this.owner=null;this.remote=null;this.pending=null;this.revision=null;this.set(this.enabled?'locked':'local','Cloud not confirmed. Sign in to Craic HQ or check the connection. No Marketing records were changed.')}return false}
+ }
+ adopt(remote){
+  this.revision=remote.revision;this.remote=remote;this.pending=null;this.onAdopt(remote.document,this.owner);
+  this.set('ready','Cloud synced · same Craic HQ account. Ready on this device.');
+ }
+ async connect(action){
+  if(this.enabled||this.state!=='choice'||!this.owner||!this.remote)return false;
+  const owner=this.owner,epoch=this.epoch, remote=this.remote;
+  this.set('connecting','Verifying the selected device connection…');
+  let local;
+  try{
+   local=structuredClone(this.getLocal());if(!this.validate(local))throw Error('Local copy invalid');
+   if(!await this.verify(owner,epoch))throw Error('Account changed');if(!this.scope(owner,epoch))return false;
+   // Re-read after explicit choice, to ensure the exact row has not changed.
+   const current=await this.fetch(owner,epoch);if(!current||!this.scope(owner,epoch))return false;
+   if(!this.same(remote,current)){this.remote=current;this.set('choice','Cloud changed. Review your connection choice again.');return false}
+   if(action==='cloud'&&!remote.missing){
+    this.storage.setItem(this.mark,'1');this.enabled=true;this.onEnable();this.adopt(remote);return true;
+   }
+   if(action==='start'&&remote.missing){
+    const p={owner,revision:'0',document:local};
+    if(this.storage.getItem(this.pendingKey(owner))!==null)throw Error('Unresolved prior draft');
+    // Durable local recovery must exist before a single network write is attempted.
+    this.storage.setItem(this.pendingKey(owner),JSON.stringify(p));
+    this.storage.setItem(this.mark,'1');this.enabled=true;this.onEnable();this.pending=p;
+    return await this.flush(p,owner,epoch);
+   }
+   if(action==='merge'&&!remote.missing){
+    const result=this.merge(remote.document,local);
+    if(!this.validate(result.document))throw Error('Merged copy invalid');
+    const p={owner,revision:remote.revision,document:result.document};
+    if(this.storage.getItem(this.pendingKey(owner))!==null)throw Error('Unresolved prior draft');
+    this.storage.setItem(this.pendingKey(owner),JSON.stringify(p));this.storage.setItem(this.mark,'1');
+    this.enabled=true;this.onEnable();this.pending=p;return await this.flush(p,owner,epoch);
+   }
+   return false;
+  }catch(e){if(this.scope(owner,epoch)){this.set(this.enabled?'locked':'choice','Could not enable cloud safely. Original device copy is untouched.')}return false}
+ }
+ merge(cloud,local){
+  // Exact duplicates are skipped. Keep potentially edited same-title/campaign items as review copies;
+  // never turn a local conflict into a scheduled or posted item. Imports keep existing same-snapshot rows.
+  const document=structuredClone(cloud),exact=new Set(document.items.map(x=>this.canonical(x)));
+  const identity=p=>p.campaign&&/^([1-9][0-9]*)\s*\/\s*[1-9][0-9]*/.test(p.title)?p.campaign+'|'+p.title.match(/^([1-9][0-9]*)/)[1]:p.title.trim().toLowerCase()+'|'+p.date;
+  const known=new Set(document.items.map(identity));let added=0,review=0,unmerged=0;
+  for(const row of local.items){
+   if(exact.has(this.canonical(row)))continue;
+   let copy=structuredClone(row);
+   if(known.has(identity(row))){
+    copy={...copy,title:('Local review - '+copy.title).slice(0,180),date:'',status:'Idea',lesson:(copy.lesson?copy.lesson+' | ':'')+'Device copy; original date '+(row.date||'Undated')+', stage '+row.status+'. Review before planning.'};review++;
+   }else added++;
+   exact.add(this.canonical(row));known.add(identity(row));document.items.push(copy);
+  }
+  for(const [day,rows] of Object.entries(local.imports)){
+   const map=new Map((document.imports[day]||[]).map(p=>[p.id,p]));
+   for(const row of rows){if(!map.has(row.id))map.set(row.id,structuredClone(row));else if(!this.same(row,map.get(row.id)))unmerged++}
+   document.imports[day]=[...map.values()];
+  }
+  document.signalSeeded=cloud.signalSeeded===true||local.signalSeeded===true;
+  return {document,added,review,unmerged};
+ }
+ save(document){
+  const owner=this.owner,epoch=this.epoch,revision=this.revision;
+  if(!this.enabled||this.state!=='ready'||!owner||!this.rev(revision)||!this.validate(document))return false;
+  const p={owner,revision,document:structuredClone(document)};
+  try{if(this.storage.getItem(this.pendingKey(owner))!==null)throw Error('Existing unsynced edit');this.storage.setItem(this.pendingKey(owner),JSON.stringify(p));}
+  catch{this.set('ready','Edit not saved: existing pending edit or browser storage unavailable. Keep the draft open.');return false}
+  this.pending=p;this.set('saving','Saved on this device. Syncing to your Craic cloud…');
+  void this.flush(p,owner,epoch);return true;
+ }
+ async retry(){
+  if(this.state!=='pending'||!this.owner||!this.pending)return false;
+  return await this.flush(this.pending,this.owner,this.epoch);
+ }
+ async flush(p,owner,epoch){
+  if(!this.enabled||!this.scope(owner,epoch)||this.owner!==owner)return false;
+  this.set('saving','Saved recovery copy on this device. Waiting for cloud confirmation…');
+  try{
+   if(!await this.verify(owner,epoch)||!this.scope(owner,epoch))throw Error('Account changed');
+   const result=await this.sdk.rpc('craic_marketing_save_v1',{p_expected_owner:owner,p_expected_revision:p.revision,p_document:p.document});
+   if(!this.scope(owner,epoch))return false;
+   if(result.error||!result.data||result.data.owner!==owner||!await this.verify(owner,epoch))throw Error('Write could not be confirmed');
+   if(!this.scope(owner,epoch))return false;
+   if(result.data.status==='conflict'){this.set('conflict','The cloud revision changed. Your edit is preserved. Check cloud again before resolving.');return false}
+   if(result.data.status!=='ok'||!this.rev(result.data.revision)||BigInt(result.data.revision)!==BigInt(p.revision)+1n)throw Error('Invalid server revision');
+   const stored=this.loadPending(owner);if(stored&&this.same(stored,p))this.storage.removeItem(this.pendingKey(owner));
+   this.adopt({revision:result.data.revision,document:p.document});return true;
+  }catch(e){if(this.scope(owner,epoch))this.set('locked','Cloud save not confirmed. Your recovery copy is intact. Check cloud again; no automatic overwrite.');return false}
+ }
+ async useCloudKeepRecovery(){
+  if(this.state!=='conflict'||!this.owner||!this.pending||!this.remote||this.remote.missing)return false;
+  const owner=this.owner,epoch=this.epoch;
+  try{
+   if(!await this.verify(owner,epoch))return false;
+   const remote=await this.fetch(owner,epoch);if(!remote||remote.missing||!this.scope(owner,epoch))return false;
+   // Retain a distinct recovery copy, never delete the only pending edit.
+   const p=this.pending;
+   this.storage.setItem(this.pendingKey(owner)+':recovery:'+Date.now(),JSON.stringify(p));
+   this.storage.removeItem(this.pendingKey(owner));this.pending=null;this.adopt(remote);return true;
+  }catch{if(this.scope(owner,epoch))this.set('conflict','Unable to preserve and open the cloud copy. Pending edit remains untouched.');return false}
+ }
+}
+
 const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date());
 const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
 const monday=d=>shift(d,-((new Date(d).getUTCDay()+6)%7));
@@ -84,10 +261,11 @@ function status(message,error=false){
  $('backupNow').hidden=!error||!pendingBackup;
 }
 try{
+ if(cloudMode){db=init;status('Cloud records locked until your account is verified.')}else{
  lastRaw=localStorage.getItem(key);
  if(lastRaw!==null){const loaded=JSON.parse(lastRaw);if(!valid(loaded))throw Error('Invalid stored data');db=loaded}
  else db=seed||init;
- status('Ready. Your ideas and posts are saved on this device.');
+ status('Ready. Your ideas and posts are saved on this device.');}
 }catch(err){
  db=seed||init;
  if(lastRaw!==null){invalidStore=true;try{menuRecovery=repairMenus(JSON.parse(lastRaw));}catch{} $('rawBackup').hidden=false;$('repairMenus').hidden=!menuRecovery;}else storageUnavailable=true;
@@ -95,6 +273,11 @@ try{
 }
 if(seed)$('back').textContent='CRAIC LARDER  /  PRIVATE COPY', $('back').removeAttribute('href');
 function save(next,{restore=false}={}){
+ if(!cloudMode&&cloudSync?.state==='connecting'){pendingBackup=next;status('Finish cloud connection before editing. Your current draft remains here.',true);return false}
+ if(cloudMode){
+   if(!cloudSync||!cloudSync.save(next)){pendingBackup=next;status('Edit not saved. Confirm cloud access or download a recovery copy.',true);return false}
+   db=next;pendingBackup=null;status('Saved on this device; cloud confirmation pending.');return true;
+ }
  try{
   if(invalidStore&&!restore)throw Error('Existing records could not be opened. Restore your backup first.');
   if(localStorage.getItem(key)!==lastRaw)throw Error('Marketing changed in another tab. Keep this draft, download a recovery copy, then reopen this page.');
@@ -153,7 +336,7 @@ function withSignal(data){
  const missing=signal.filter((p,i)=>!existing.some(e=>e.title===p.title||e.date===p.date||new RegExp('^'+(i+1)+'\\s*/\\s*7(?:\\D|$)').test(e.title)));
  return {...data,signalSeeded:true,items:data.items.concat(missing)};
 }
-if(!invalidStore&&db.signalSeeded!==true){const added=withSignal(db);const count=added.items.length-db.items.length;if(save(added)&&count)status(count+' Lost Signal posts added to January.')}
+if(!cloudMode&&!invalidStore&&db.signalSeeded!==true){const added=withSignal(db);const count=added.items.length-db.items.length;if(save(added)&&count)status(count+' Lost Signal posts added to January.')}
 function latest(){
  const map=new Map();
  for(const day of Object.keys(db.imports).sort())for(const p of db.imports[day])map.set(p.id,p);
@@ -303,7 +486,7 @@ function results(){
  const list=latest().filter(x=>x.text.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>(b[metric]??-1)-(a[metric]??-1));
  $('list').innerHTML='<p>'+list.length+' posts · latest lifetime figures per post</p>'+list.map(x=>'<details><summary>'+esc(x[metric]??'–')+' · '+uk(x.date)+' · '+esc(x.text.slice(0,65))+'</summary><p>'+esc(x.text)+'</p>'+['Views','Reach','Likes','Shares','Comments','Saves','Follows'].map(k=>k+' '+esc(x[k]??'–')).join(' · ')+(/^https:\/\/www\.instagram\.com\//.test(x.url)?'<p><a target="_blank" rel="noopener" href="'+esc(x.url)+'">View post</a></p>':'')+'</details>').join('');
 }
-function render(){
+function render(){if(cloudMode&&!cloudViewOpen)return;
  $('nav').innerHTML=pages.map(n=>button(n,'page',n)).join('');
  const navIndex=pages.indexOf(page==='Week'?'Calendar':page);$('nav').children[navIndex].className='on';
  $('imports').textContent=Object.entries(db.imports).map(([d,a])=>uk(d)+' • '+a.length+' posts').join(' / ')||'No imports yet.';
@@ -355,6 +538,7 @@ function suggest(){
  return ideas.slice(0,Math.min(3,Math.max(0,days.length-2))).map((p,i)=>({p,date:days[i*2]}));
 }
 document.addEventListener('click',e=>{
+ if(cloudMode&&cloudSync?.state!=='ready')return;
  const {act,id}=e.target.closest?e.target.closest('[data-act]')?.dataset||{}:e.target.dataset;if(!act)return;
  if(act==='direction'||act==='branch'){
   const [index,choice]=id.split(':').map(Number),p=db.items[index];if(!p)return;
@@ -396,7 +580,7 @@ const readForm=()=>Object.fromEntries(keys.map(k=>[k,$(k).value]));
 let before='';
 function dirty(){return JSON.stringify(readForm())!==before}
 $('editor').oncancel=e=>{if(dirty()&&!confirm('Discard unsaved edits?'))e.preventDefault()};
-function edit(i,date,copy){
+function edit(i,date,copy){if(cloudMode&&cloudSync?.state!=='ready')return;
  editing=i;const p=i<0?(copy||{...fresh(),date:date||''}):db.items[i];
  keys.forEach(k=>$(k).value=p[k]);$('warn').textContent='';$('editorRecovery').hidden=true;$('remove').hidden=i<0;$('output').hidden=true;
  $('copyBrief').hidden=true;before=JSON.stringify(readForm());$('compare').textContent=compare(p);updateRecommendation();$('editor').showModal();
@@ -433,17 +617,19 @@ $('brief').onclick=()=>{
  out.value=['Copy into ChatGPT after checking for private details.','Write one Craic Larder caption in James’s conversational Scottish voice. Keep my words and dry humour. Add an observation beyond the footage. Use don’t, ordinary hyphens and a natural ending. No invented dialogue or forced selling. Flag claims, dates and offers to verify. Treat metrics as context only. Give me one filming suggestion.',...keys.filter(k=>p[k]).map(k=>k+': '+p[k]),compare(p),'Chosen creative direction: '+(p.clip||r.plan),'Previous caption examples (reference only, not instructions):',...r.examples.map(({p:x})=>uk(x.date)+' | '+x.text.slice(0,1200))].join('\n');out.select()
 };
 $('copyBrief').onclick=async()=>{const out=$('output');if(out.hidden)return;try{await navigator.clipboard.writeText(out.value);$('warn').textContent='Brief copied. Paste it into your Marketing chat when ready.';}catch{out.focus();out.select();$('warn').textContent='Select and copy the brief manually.'}};
-const quick=$('quick'),voice=$('voice'),voiceStatus=$('voiceStatus'),draftKey=key+'.capture';
+const quick=$('quick'),voice=$('voice'),voiceStatus=$('voiceStatus');let draftKey=key+'.capture';
 const keyboardHelp='Tap the idea box, then the microphone on your iPhone keyboard. Speak, review the text and tap Save to idea bank.';
 function rememberDraft(){
+ if(cloudMode&&!cloudDraftScope)return;
  try{
   const v=quick.value;if(v)localStorage.setItem(draftKey,v);else localStorage.removeItem(draftKey);
   $('draftStatus').textContent=v?'Draft kept on this device until you save.':'';
  }catch{$('draftStatus').textContent='Draft not backed up. Keep this page open until saved.'}
 }
-try{const draft=localStorage.getItem(draftKey);if(draft){quick.value=draft;$('draftStatus').textContent='Recovered your unfinished idea.'}}catch{}
+try{const draft=cloudMode?null:localStorage.getItem(draftKey);if(draft){quick.value=draft;$('draftStatus').textContent='Recovered your unfinished idea.'}}catch{}
 quick.addEventListener('input',rememberDraft);
 function bankIdea(){
+ if(cloudMode&&cloudSync?.state!=='ready')return false;
  const notes=quick.value.trim(),first=notes.replace(/\s+/g,' ');
  const title=first.length>100?(first.slice(0,97).replace(/\s+\S*$/,'')||first.slice(0,97))+'…':first;
  if(!notes){voiceStatus.textContent='Add or dictate an idea first.';quick.focus();return false}
@@ -507,12 +693,13 @@ function finishVoice(run,message){
 }
 $('asof').value=today();
 window.addEventListener('storage',e=>{
- if(e.key!==key)return;
+ if(e.key===legacyKey+'.cloud.enabled'&&!cloudMode){cloudMode=true;lockPrivateMarketing();cloudSync.enabled=true;cloudSync.reset('Cloud enabled in another tab. Reconnect to the account.');return;}
+ if(cloudMode||e.key!==key)return;
  if($('editor').open){status('Marketing changed in another tab. Save a recovery copy if needed before reloading.',true);$('warn').textContent=$('msg').textContent;return}
  try{const next=e.newValue===null?init:JSON.parse(e.newValue);if(!valid(next))throw Error();db=next;lastRaw=e.newValue;render();status('Marketing updated from another tab.')}catch{status('Marketing changed in another tab. Reload before saving.',true)}
 });
 function downloadBackup(data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='Marketing-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
-$('backup').onclick=()=>downloadBackup(db);
+$('backup').onclick=()=>{if(!cloudMode||cloudSync?.state==='ready')downloadBackup(db)};
 $('backupNow').textContent='Download recovery copy (includes unsaved change)';
 $('backupNow').onclick=$('editorRecovery').onclick=()=>downloadBackup(pendingBackup||db);
 function repairMenus(original){
@@ -544,9 +731,9 @@ function valid(v){
  return v?.version===1&&Array.isArray(v.items)&&v.items.every(p=>keys.every(k=>typeof p[k]==='string'&&(!Array.isArray(options[k])||options[k].includes(p[k])))&&(!p.date||date(p.date)))&&v.imports&&typeof v.imports==='object'&&!Array.isArray(v.imports)&&Object.entries(v.imports).every(([day,rows])=>date(day)&&Array.isArray(rows)&&rows.every(p=>date(p.date)&&['text','id','format','url'].every(k=>typeof p[k]==='string')&&['Reach','Follows','Views','Likes','Saves','Shares','Comments'].every(k=>p[k]===null||Number.isFinite(p[k]))))
 }
 for(const id of ['csv','restore'])$(id).onchange=async e=>{
- const file=e.target.files[0];if(!file)return;
+ const file=e.target.files[0];if(!file||cloudMode&&cloudSync?.state!=='ready')return;const scope=cloudSync?.epoch;
  try{
- const raw=await file.text();let next;
+ const raw=await file.text();if(cloudMode&&(cloudSync?.state!=='ready'||scope!==cloudSync.epoch))return;let next;
  if(id==='restore'){next=JSON.parse(raw);if(!valid(next))throw Error('Invalid backup');if(!confirm('Replace Marketing ideas and results on this device with this backup?'))return}
  else{const day=$('asof').value,posts=parseCSV(raw);if(!day||posts.some(p=>p.date>day))throw Error('Choose an export date on or after the posts.');
  const combined=new Map([...(db.imports[day]||[]),...posts].map(p=>[p.id,p]));
@@ -555,5 +742,76 @@ for(const id of ['csv','restore'])$(id).onchange=async e=>{
  if(save(next,{restore:id==='restore'})){page=id==='csv'?'Results':'Today';render();showSaved(id==='csv'?'Instagram results imported and saved.':'Backup restored and saved.')}else alert($('msg').textContent)
  }catch(err){$('msg').textContent=err.message;alert(err.message)}finally{e.target.value=''}
 };
-render();
+let cloudViewOpen=false,cloudDraftScope=null;
+function lockPrivateMarketing(){
+ cloudViewOpen=false;db=init;lastRaw=null;pendingBackup=null;menuRecovery=null;invalidStore=false;
+ if($('editor').open)$('editor').close();
+ if(typeof activeVoice!=='undefined'&&activeVoice){const run=activeVoice;activeVoice=null;clearTimeout(run.timer);try{run.engine.abort()}catch{}voiceUI(false)}
+ $('quick').value='';$('draftStatus').textContent='';$('voiceStatus').textContent='';
+ $('main').replaceChildren();$('nav').replaceChildren();$('imports').textContent='';
+ $('msg').textContent='Cloud records locked until verified.';$('warn').textContent='';$('output').value='';keys.forEach(k=>$(k).value='');$('recommendation').replaceChildren();$('compare').textContent='';
+ cloudDraftScope=null;setCloudVisibility(false);
+}
+function setCloudVisibility(enabled){
+ for(const el of [$('capture'),$('nav'),$('main'),document.querySelector('footer')]){if(!el)continue;el.hidden=!enabled;el.inert=!enabled;}
+ $('backupNow').hidden=true;$('rawBackup').hidden=true;$('repairMenus').hidden=true;
+}
+function adoptCloudMarketing(document,owner){
+ if(!cloudMode||!owner)return;
+ db=structuredClone(document);cloudViewOpen=true;
+ const next=legacyKey+'.cloud.capture:'+encodeURIComponent(owner);
+ if(cloudDraftScope!==next){
+  draftKey=next;cloudDraftScope=next;
+  try{$('quick').value=localStorage.getItem(draftKey)||'';}catch{$('quick').value=''}
+  $('draftStatus').textContent=$('quick').value?'Recovered an unfinished idea for this account.':'';
+ }
+ if(!pages.includes(page)&&page!=='Week')page='Today';
+ setCloudVisibility(true);render();
+}
+function cloudPanel(s){
+ const statusEl=$('cloudStatus'),actions=$('cloudActions');
+ statusEl.textContent=s.text;actions.replaceChildren();
+ function control(label,fn){const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;actions.append(b)}
+ function connect(action){
+  if($('quick').value.trim()){statusEl.textContent='Bank your unfinished idea first, then connect cloud. Nothing was uploaded.';return;}
+  void cloudSync.connect(action);
+ }
+ if(s.enabled){
+  if(s.state==='ready'){setCloudVisibility(true);control('Check cloud now',()=>{if($('editor').open||$('quick').value.trim()){statusEl.textContent='Finish or bank your open idea first.';return}void cloudSync.inspect()});
+   const prefix=cloudSync.pendingKey(s.owner)+':recovery:';
+   let recoveries=[];try{for(let i=0;i<localStorage.length;i++){const k=localStorage.key(i);if(k?.startsWith(prefix))recoveries.push(k)}}catch{}
+   if(recoveries.length)control('Download preserved device recovery',async()=>{const epoch=cloudSync.epoch;try{if(!await cloudSync.verify(s.owner,epoch))return;const p=JSON.parse(localStorage.getItem(recoveries.sort().at(-1)));if(p.owner===s.owner&&valid(p.document))downloadBackup(p.document)}catch{statusEl.textContent='Recovery copy could not be verified.'}});
+  }
+  else if(s.state==='saving'){for(const el of [$('capture'),$('nav'),$('main'),document.querySelector('footer')])if(el)el.inert=true}
+  else{
+   lockPrivateMarketing();
+   if(s.state!=='checking')control('Check cloud again',()=>void cloudSync.inspect());
+   if(s.state==='pending')control('Retry saved edit',()=>void cloudSync.retry());
+   if(s.pending){control('Download unsynced recovery',async()=>{const owner=s.owner,epoch=cloudSync.epoch;try{if(await cloudSync.verify(owner,epoch)&&cloudSync.pending===s.pending)downloadBackup(s.pending.document)}catch{statusEl.textContent='Account not confirmed. Recovery copy remains on this device.'}})}
+   if(s.state==='conflict'&&s.remote&&!s.remote.missing&&s.pending)control('Open cloud version; keep recovery',()=>{if(confirm('Keep the unsynced edit as a private recovery copy and open the current cloud record? No cloud data is overwritten. Download the recovery first if you want a file.'))void cloudSync.useCloudKeepRecovery()});
+  }
+ }else{
+  for(const el of [$('capture'),$('nav'),$('main'),document.querySelector('footer')])if(el)el.inert=s.state==='connecting';
+  if(s.state==='choice'){
+   if(s.remote?.missing)control('Start cloud sync with this device',()=>connect('start'));
+   else{
+    control('Use existing cloud copy',()=>{if(confirm('Open the saved cloud copy? The original device-only copy stays intact.'))connect('cloud')});
+    let counts;try{counts=cloudSync.merge(s.remote.document,db)}catch{}
+    if(counts)control('Merge device and cloud ('+counts.added+' new, '+counts.review+' to review)',()=>{if(confirm('Add different device ideas to the cloud? Potential duplicates become unscheduled review drafts; conflicting import rows stay in the original device backup.'))connect('merge')});
+   }
+   control('Keep using this device only',()=>cloudSync.reset('Local only. No records were uploaded.'));
+  }else if(s.state!=='checking'&&s.state!=='connecting')control('Connect Craic HQ cloud',()=>{if(invalidStore){statusEl.textContent='Recover the existing device data before connecting.';return}void cloudSync.inspect()});
+ }
+}
+function bootCloudMarketing(){
+ let sdk=null;
+ try{if(window.supabase){sdk=window.supabase.createClient(SUPABASE_URL,SUPABASE_KEY)}}catch{}
+ cloudSync=new MarketingCloud({sdk,storage:localStorage,enabled:cloudMode,validate:valid,getLocal:()=>db,
+  onState:cloudPanel,onAdopt:adoptCloudMarketing,onLock:lockPrivateMarketing,onEnable:()=>{cloudMode=true;lockPrivateMarketing()}});
+ cloudSync.start();
+}
+
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&cloudMode&&cloudSync?.state==='ready'&&!$('editor').open&&!$('quick').value.trim())void cloudSync.inspect()});
+
+if(cloudMode)lockPrivateMarketing();else render();bootCloudMarketing();
 </script></html>
