@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en-GB"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Marketing | Craic HQ</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:20px;background:#f6f4eb;color:#152e25;font:16px/1.45 system-ui}header,article,details{border-radius:15px;padding:18px;background:white;margin:10px 0}header{background:#102e25;color:#fff}header a{color:#defb87}h1,h2,h3,p{margin:5px 0 12px}h1{letter-spacing:-.04em;font-size:clamp(30px,5vw,54px)}small,label{font-size:14px}nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}nav{padding:8px 0}button,input,textarea,select{font:inherit;padding:10px;border-radius:9px;border:1px solid #b5c3ba;max-width:100%;background:white;color:inherit}input,textarea,select{display:block;width:100%;margin:4px 0 10px;min-width:0}button,summary{cursor:pointer;font-weight:650}button.on,.primary{background:#153d31;color:white}button:hover{border-color:#153d31}.lime{background:#defb87;color:#153d31}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px}article{overflow-wrap:anywhere}a{color:#226348}#msg{font-weight:650;color:#963e16}summary{padding:5px}details p{white-space:pre-wrap;overflow-wrap:anywhere}.tag{display:inline-block;background:#e6f0dd;padding:4px 8px;border-radius:6px;font-size:13px}.muted{color:#52665d}#capture{align-items:stretch;flex-direction:column}#quick{width:100%;min-height:110px;resize:vertical;margin:0}#capture button{align-self:flex-end}.capture-actions{justify-content:space-between}.capture-actions button{flex:1}#voice[aria-pressed="true"]{background:#9c342e;color:white;border-color:#9c342e}#voice:disabled,#bankIdea:disabled{opacity:.65;cursor:wait}textarea{min-height:95px}#caption{min-height:165px}.week{display:grid;grid-template-columns:1fr 1fr;gap:10px}.week article{margin:0}.week button{margin-top:6px;text-align:left;width:100%}dialog{border:0;border-radius:18px;background:#f6f4eb;color:inherit;width:min(730px,96vw);max-height:93dvh}dialog::backdrop{background:#112920aa}#compare{border-left:4px solid #a4cc57;padding-left:10px}footer{margin-top:24px} @media(max-width:600px){body{padding:10px}.week{grid-template-columns:1fr}button{font-size:14px}}
+input,textarea,select{color-scheme:light;color:#152e25;-webkit-text-fill-color:#152e25;caret-color:#152e25;font-size:16px}
+input::placeholder,textarea::placeholder{color:#52665d;-webkit-text-fill-color:#52665d;opacity:1}
+</style>
+<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1>
+<form id="capture" class="row"><textarea id="quick" rows="4" placeholder="What happened today? Write as much as you like." aria-label="New idea" required></textarea><div class="row capture-actions"><button type="button" id="voice" aria-pressed="false">🎙 Dictate idea</button><button class="lime" id="bankIdea">Bank idea</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
+<p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the file in a JavaScript-enabled browser.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
+<nav id="nav"></nav><main id="main"></main>
+<dialog id="editor"><form id="edit">
+<div class="row"><h2 style="flex:1">Your post</h2><button type="button" id="cancel">Close</button></div>
+<label>Idea or opening line<input id="title" required maxlength="180"></label>
+<div class="grid" id="fields"></div>
+<label>What happened? What’s your take?<textarea id="notes"></textarea></label>
+<label>Footage or Story idea<textarea id="clip"></textarea></label>
+<section id="compare"></section>
+<label>Your caption<textarea id="caption"></textarea></label>
+<label>Result or lesson for next time<input id="lesson"></label>
+<div class="row"><button class="primary">Save post</button><button type="button" id="brief">Prepare caption brief</button><button type="button" id="remove">Remove</button></div>
+<textarea id="output" aria-label="Brief to copy" readonly hidden></textarea><p id="warn" role="alert"></p>
+</form></dialog>
+<footer><details><summary>Data & backups</summary>
+<p>Saved in this browser only, separately from HQ records. Back up before switching devices or clearing data. The backup includes your notes and imported results. Keep it private.</p>
+<button id="backup">Download backup</button>
+<label>Restore a Marketing backup<input type="file" id="restore" accept=".json"></label>
+<label>Import Meta Instagram CSV • English headers, US dates<input type="file" id="csv" accept=".csv"></label>
+<label>Export date<input type="date" id="asof"></label>
+<p id="imports"></p></details>
+<small>Drafts only. Nothing is published or sent to an AI service. Open in a browser to use the controls.</small></footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const key='craic.marketing.v1';
+const today=()=>new Intl.DateTimeFormat('sv-SE',{timeZone:'Europe/London'}).format(new Date());
+const shift=(d,n)=>new Date(Date.parse(d)+n*86400000).toISOString().slice(0,10);
+const monday=d=>shift(d,-((new Date(d).getUTCDay()+6)%7));
+const uk=d=>d?new Date(d).toLocaleDateString('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}):'Undated';
+const topics={'Business':'business|working for myself|craic den|butcher|self.employed','Bees':'honey|beekee|hive|bees','Cooking':'recipe|cook|dinner|tacos|pasta','Markets':'market|barras|stall','Opinions':'selling point|opinion|controversial|reckon','Everyday':'king |gemma|family|christmas','Campaign':'[0-9] ?/ ?[0-9]|prize draw|competition'};
+const goals={'Grow audience':'Follows','Help cooks':'Saves','Get shared':'Shares','Start a chat':'Comments','Site visits':'','Orders':''};
+const options={date:'date',status:['Idea','Film','Edit','Draft','Ready','Posted','Reviewed'],format:['Reel','Carousel','Image','Story'],topic:Object.keys(topics),goal:Object.keys(goals),minutes:'number',campaign:'text',match:'text'};
+const labels={date:'Date (blank for bank)',minutes:'Minutes needed',match:'Compare captions containing',goal:'Main goal'};
+const keys=['title',...Object.keys(options),'notes','clip','caption','lesson'];
+const fresh=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(options[k])?options[k][0]:'']));
+const seed=/*PRIVATE*/null;
+const init={version:1,items:[],imports:{}};
+let db,locked=false,temporary=false;
+function status(message,needsBackup=false){
+ $('msg').textContent=message;
+ $('backupNow').hidden=!needsBackup;
+}
+try{db=JSON.parse(localStorage.getItem(key))||seed||init;status('Ready. Bank an idea to get started.')}
+catch{db=seed||init;temporary=true;status('Browser storage is unavailable. You can still work here and download a backup before closing.',true)}
+if(seed)$('back').textContent='CRAIC LARDER  /  PRIVATE COPY', $('back').removeAttribute('href');
+function save(next){
+ if(!locked&&!temporary){
+  try{localStorage.setItem(key,JSON.stringify(next));db=next;status('Saved on this device.');return true}
+  catch{temporary=true}
+ }
+ db=next;
+ status('Added for this session. Permanent saving is unavailable. Download a backup before closing.',true);
+ return true
+}
+function parseCSV(source){
+ const rows=[];let row=[],field='',quoted=false;
+ source=source.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
+ for(let i=0;i<=source.length;i++){
+  const c=source[i]??'\n';
+  if(c==='"'){if(quoted&&source[i+1]==='"'){field+='"';i++}else quoted=!quoted}
+  else if(!quoted&&(c===','||c==='\n')){row.push(field);field='';if(c==='\n'){if(row.some(Boolean))rows.push(row);row=[]}}
+  else field+=c;
+ }
+ if(quoted||rows.length<2)throw Error('Incomplete CSV');
+ const h=rows.shift(),metrics=['Reach','Follows','Views','Likes','Comments','Shares','Saves'];
+ const required=['Post ID','Publish time','Account username','Description','Post type','Permalink',...metrics];
+ if(required.some(k=>!h.includes(k)))throw Error('Check the Meta export headers');
+ const posts=new Map();
+ for(const cells of rows){
+  const get=k=>cells[h.indexOf(k)];
+  if(get('Account username')!=='craiclarder')continue;
+  const id=get('Post ID'),dt=get('Publish time').match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+  if(!dt||!/^\d+$/.test(id)||cells.length!==h.length)throw Error('Invalid post row');
+  const post={id,date:dt[3]+'-'+dt[1].padStart(2,'0')+'-'+dt[2].padStart(2,'0'),text:get('Description'),url:get('Permalink'),format:get('Post type').slice(3).toLowerCase()};
+  for(const k of metrics){const v=get(k).replace(/,/g,'').trim();post[k]=v===''?null:Number(v);if(v&&!Number.isFinite(post[k]))throw Error('Invalid '+k)}
+  posts.set(id,post);
+ }
+ if(!posts.size)throw Error('No Craic Larder posts found');
+ return [...posts.values()];
+}
+const signal=[
+ [1,'Interrupted news bulletin','Check button and form. VHS sticker, Reel, link.'],
+ [5,'Why put Snake on a seasoning website?','Cut from market popcorn to the button.'],
+ [10,'A real hive and a digital one','Match a hive shot to the game.'],
+ [15,'A shift at the Barras','Use old market clips.'],
+ [21,'What goes into a pouch?','Match the stamp to the game.'],
+ [27,'Which five would you pick?','Story poll with two blends.'],
+ [31,'Finish the interrupted sentence','Resume reporter clip. Remind folk of the closing time.']
+].map(([day,title,clip],i)=>({...fresh(),campaign:'Lost Signal',date:'2027-01-'+String(day).padStart(2,'0'),title:(i+1)+'/7 • '+title,clip,topic:'Campaign',goal:'Site visits',status:i?'Idea':'Draft',notes:'Check live terms. Complete the whole quest and submit the form. Closes 31 January 2027 at 11.59pm UK time.'}));
+function latest(){
+ const map=new Map();
+ for(const day of Object.keys(db.imports).sort())for(const p of db.imports[day])map.set(p.id,p);
+ return [...map.values()];
+}
+const median=a=>{const b=a.slice().sort((x,y)=>x-y),n=b.length;return n?(b[Math.floor(n/2)]+b[Math.floor((n-1)/2)])/2:null};
+function compare(p){
+ const metric=goals[p.goal];
+ if(!metric)return 'Measure '+p.goal.toLowerCase()+' separately using a tagged link and website results. Instagram CSV cannot confirm sales or clicks.';
+ const all=latest().filter(x=>x.format===p.format.toLowerCase()&&x.Reach>0&&x[metric]!=null);
+ const matches=all.filter(x=>p.match?x.text.toLowerCase().includes(p.match.toLowerCase()):new RegExp(topics[p.topic],'i').test(x.text));
+ if(!matches.length)return 'No comparable posts. Try a different caption keyword or import results.';
+ const rate=x=>1000*x[metric]/x.Reach;
+ const best=matches.slice().sort((a,b)=>b[metric]-a[metric])[0];
+ return matches.length+' matching captions. Median '+metric.toLowerCase()+' per 1,000 reached: '+median(matches.map(rate)).toFixed(1)+' vs '+median(all.map(rate)).toFixed(1)+' across '+all.length+' '+p.format+' posts. '+(matches.length<5?'Very small sample. ':'')+'Highest count: '+best.text.slice(0,85)+'… ('+best[metric]+'). Keyword match only. Lifetime figures, different ages.';
+}
+let page='Today',week=monday(today()),editing=-1,query='',metric='Follows';
+const pages=['Today','Week','Ideas','Campaigns','Results'];
+const button=(label,action,id='')=>'<button type="button" data-act="'+action+'" data-id="'+esc(id)+'">'+esc(label)+'</button>';
+const card=p=>'<article><small>'+uk(p.date)+' · '+esc(p.format)+' · '+esc(p.campaign)+'</small><h3>'+esc(p.title)+'</h3><span class="tag">'+esc(p.status)+'</span> '+esc(p.goal)+' '+(p.minutes?esc(p.minutes)+' min':'')+'<p style="white-space:pre-wrap">'+esc(p.notes&&p.notes!==p.title?p.notes:p.clip)+'</p>'+button('Open draft','edit',db.items.indexOf(p))+'</article>';
+function results(){
+ const list=latest().filter(x=>x.text.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>(b[metric]??-1)-(a[metric]??-1));
+ $('list').innerHTML='<p>'+list.length+' posts · latest lifetime figures per post</p>'+list.map(x=>'<details><summary>'+esc(x[metric]??'–')+' · '+uk(x.date)+' · '+esc(x.text.slice(0,65))+'</summary><p>'+esc(x.text)+'</p>'+['Views','Reach','Likes','Shares','Comments','Saves','Follows'].map(k=>k+' '+esc(x[k]??'–')).join(' · ')+(/^https:\/\/www\.instagram\.com\//.test(x.url)?'<p><a target="_blank" rel="noopener" href="'+esc(x.url)+'">View post</a></p>':'')+'</details>').join('');
+}
+function render(){
+ $('nav').innerHTML=pages.map(n=>button(n,'page',n)).join('');
+ $('nav').children[pages.indexOf(page)].className='on';
+ $('imports').textContent=Object.entries(db.imports).map(([d,a])=>uk(d)+' • '+a.length+' posts').join(' / ')||'No imports yet.';
+ const items=db.items.slice().sort((a,b)=>a.date.localeCompare(b.date));
+ const bank=items.filter(p=>!p.date);
+ const open=items.filter(p=>p.date&&!['Posted','Reviewed'].includes(p.status));
+ let html='';
+ if(page==='Today'){
+ html='<h2>'+uk(today())+'</h2>'+button('Plan a post','new',today())+'<h3>Due or coming up</h3>'+(open.slice(0,3).map(card).join('')||'<p>No dates set. Pick a banked idea or open Campaigns.</p>')+'<h3>Quick wins</h3>'+bank.filter(p=>p.minutes&&+p.minutes<=20).slice(0,3).map(card).join('');}
+ if(page==='Ideas')html='<h2>Ideas · '+bank.length+'</h2><p>Choose a goal and topic in each draft. New ideas start with Business and Grow audience. Compare the evidence, then decide what deserves your time.</p><div class="grid">'+bank.map(p=>card(p).replace('</article>','<p class="muted">'+esc(compare(p))+'</p></article>')).join('')+'</div>';
+ if(page==='Campaigns'){
+ html='<h2>Campaigns</h2>'+button('Plan a post','new')+(items.some(p=>p.campaign==='Lost Signal')?'':button('Add seven Lost Signal proposals','signal'));
+ for(const name of new Set(items.map(p=>p.campaign).filter(Boolean)))html+='<h3>'+esc(name)+'</h3><div class="grid">'+items.filter(p=>p.campaign===name).map(card).join('')+'</div>';}
+ if(page==='Week'){
+ html='<div class="row">'+button('← Previous','prev')+button('This week','now')+button('Next →','next')+'</div><h2>Week of '+uk(week)+'</h2>'+button('Suggest open dates','suggest')+'<div id="proposal"></div><div class="week">';
+ for(let i=0;i<7;i++){const day=shift(week,i);html+='<article><b>'+uk(day)+'</b>'+items.filter(p=>p.date===day).map(p=>button(p.status+' · '+p.format+' · '+p.title,'edit',db.items.indexOf(p))).join('')+button('+ Add','new',day)+'</article>'}html+='</div>';}
+ if(page==='Results')html='<h2>What worked?</h2><p>Search the words you used. Rank by total results. Import new exports under Data & backups.</p><div class="grid"><input id="query" aria-label="Search captions" placeholder="Try honey or Barras"><select id="metric" aria-label="Rank by">'+['Follows','Views','Reach','Shares','Saves','Comments','Likes'].map(k=>'<option>'+k+'</option>').join('')+'</select></div><div id="list"></div>';
+ $('main').innerHTML=html;
+ if(page==='Results'){$('query').value=query;$('metric').value=metric;$('query').oninput=e=>{query=e.target.value;results()};$('metric').onchange=e=>{metric=e.target.value;results()};results()}
+}
+function suggest(){
+ const days=Array.from({length:7},(_,i)=>shift(week,i)).filter(d=>d>=today()&&!db.items.some(x=>x.date===d));
+ const ideas=db.items.filter(p=>!p.date&&['Idea','Draft','Ready','Film','Edit'].includes(p.status)).sort((a,b)=>(+a.minutes||999)-(+b.minutes||999));
+ return ideas.slice(0,Math.min(3,Math.max(0,days.length-2))).map((p,i)=>({p,date:days[i*2]}));
+}
+document.addEventListener('click',e=>{
+ const {act,id}=e.target.dataset;if(!act)return;
+ if(act==='edit'||act==='new')return edit(act==='edit'?+id:-1,act==='new'?id:'');
+ if(act==='suggest'){
+ const plan=suggest();$('proposal').innerHTML=plan.length?'<article>Shortest tasks first. Two dates left free.<p>'+plan.map(x=>uk(x.date)+' • '+esc(x.p.title)).join('<br>')+'</p>'+button('Accept dates','accept')+'</article>':'<p>Add undated ideas or pick a week with at least three free days.</p>';return}
+ if(act==='accept'){const plan=suggest();if(!save({...db,items:db.items.map(p=>{const x=plan.find(t=>t.p===p);return x?{...p,date:x.date}:p})}))return}
+ if(act==='signal'){if(!save({...db,items:db.items.concat(signal)}))return;week='2026-12-28'}
+ if(act==='page')page=id;
+ if(act==='prev'||act==='next')week=shift(week,act==='prev'?-7:7);
+ if(act==='now')week=monday(today());
+ render();
+});
+$('fields').innerHTML=Object.entries(options).map(([k,v])=>'<label>'+(labels[k]||k[0].toUpperCase()+k.slice(1))+(Array.isArray(v)?'<select id="'+k+'">'+v.map(t=>'<option>'+t+'</option>').join('')+'</select>':'<input id="'+k+'" type="'+v+'" min="'+(k==='minutes'?'0':'')+'">')+'</label>').join('');
+const readForm=()=>Object.fromEntries(keys.map(k=>[k,$(k).value]));
+let before='';
+function dirty(){return JSON.stringify(readForm())!==before}
+$('editor').oncancel=e=>{if(dirty()&&!confirm('Discard unsaved edits?'))e.preventDefault()};
+function edit(i,date){
+ editing=i;const p=i<0?{...fresh(),date}:db.items[i];
+ keys.forEach(k=>$(k).value=p[k]);$('warn').textContent='';$('remove').hidden=i<0;$('output').hidden=true;
+ before=JSON.stringify(readForm());$('compare').textContent=compare(p);$('editor').showModal();
+}
+$('edit').oninput=()=>{$('compare').textContent=compare(readForm());$('output').hidden=true};
+$('cancel').onclick=()=>{if(!dirty()||confirm('Discard unsaved edits?'))$('editor').close()};
+$('edit').onsubmit=e=>{
+ e.preventDefault();const p=readForm();if(!p.title.trim())return;
+ const items=db.items.slice();items[editing<0?items.length:editing]=p;
+ if(save({...db,items})){if(p.date)week=monday(p.date);$('editor').close();render()}
+};
+$('remove').onclick=()=>{if(editing>=0&&confirm('Remove this draft?')&&save({...db,items:db.items.filter((_,i)=>i!==editing)})){$('editor').close();render()}};
+$('brief').onclick=()=>{
+ const p=readForm(),out=$('output');out.hidden=false;
+ out.value=['Copy into ChatGPT after checking for private details.','Write one Craic Larder caption in James’s conversational Scottish voice. Keep my words and dry humour. Add an observation beyond the footage. Use don’t, ordinary hyphens and a natural ending. No invented dialogue or forced selling. Flag claims, dates and offers to verify. Treat metrics as context only. Give me one filming suggestion.',...keys.filter(k=>p[k]).map(k=>k+': '+p[k]),compare(p)].join('\n');out.select()
+};
+function bankIdea(){
+ const notes=$('quick').value.trim(),first=notes.replace(/\s+/g,' ');
+ const title=first.length>100?(first.slice(0,97).replace(/\s+\S*$/,'')||first.slice(0,97))+'…':first;
+ if(!notes){$('voiceStatus').textContent='Add a thought first.';return false}
+ if(save({...db,items:[{...fresh(),title,notes},...db.items]})){
+  $('quick').value='';page='Ideas';render();
+  if(!temporary&&!locked)status('Idea banked: '+title);
+  $('voiceStatus').textContent='Idea added to your bank.';return true
+ }
+ return false
+}
+$('capture').onsubmit=e=>{e.preventDefault();if(activeVoice)return;bankIdea()};
+const SpeechEngine=window.SpeechRecognition||window.webkitSpeechRecognition;
+const voice=$('voice'),voiceStatus=$('voiceStatus'),quick=$('quick');
+let activeVoice=null;
+const keyboardHelp='Use your keyboard’s microphone to dictate into the idea box, then tap Bank idea.';
+function voiceUI(listening){
+ voice.textContent=listening?'■ Stop & bank':'🎙 Dictate idea';
+ voice.setAttribute('aria-pressed',String(listening));
+ $('bankIdea').disabled=listening;quick.readOnly=listening;
+}
+voiceStatus.textContent=SpeechEngine?'Tap Dictate idea to speak. Your browser may use its online speech service. Only the text is kept by this planner.':keyboardHelp;
+voice.onclick=()=>{
+ if(activeVoice){
+  const run=activeVoice;
+  run.bank=true;voice.disabled=true;voiceStatus.textContent='Finishing your transcription…';
+  try{run.engine.stop()}catch{run.bank=false;finishVoice(run,'Unable to finish dictation. Check the text and tap Bank idea.')}
+  return
+ }
+ if(!SpeechEngine){quick.focus();voiceStatus.textContent=keyboardHelp;return}
+ let engine;
+ try{engine=new SpeechEngine()}catch{quick.focus();voiceStatus.textContent=keyboardHelp;return}
+ const run={engine,base:quick.value.trim(),final:'',interim:'',bank:false,failed:false};
+ activeVoice=run;
+ engine.lang='en-GB';engine.continuous=true;engine.interimResults=true;engine.maxAlternatives=1;
+ engine.onstart=()=>{if(activeVoice===run)voiceStatus.textContent='Listening… tap Stop & bank when finished.'};
+ engine.onresult=e=>{
+  if(activeVoice!==run)return;
+  const finals=[],interims=[];
+  for(let i=0;i<e.results.length;i++){
+   const result=e.results[i],word=result[0]?.transcript?.trim();
+   if(word)(result.isFinal?finals:interims).push(word)
+  }
+  run.final=finals.join(' ');run.interim=interims.join(' ');
+  quick.value=[run.base,[run.final,run.interim].filter(Boolean).join(' ')].filter(Boolean).join('\n');
+ };
+ engine.onerror=e=>{if(activeVoice!==run)return;run.failed=true;run.bank=false;
+  finishVoice(run,'Dictation unavailable ('+String(e.error||'microphone error')+'). '+keyboardHelp)};
+ engine.onend=()=>{if(activeVoice!==run)return;finishVoice(run,run.final||run.interim?'Check your transcript, continue dictating or tap Bank idea.':'No speech recognised. '+keyboardHelp)};
+ engine.onnomatch=()=>{if(activeVoice===run){run.bank=false;voiceStatus.textContent='No speech recognised. Try again or use keyboard dictation.'}};
+ voiceUI(true);voiceStatus.textContent='Opening microphone… allow access if prompted.';
+ try{engine.start()}catch{run.bank=false;finishVoice(run,'Could not start the microphone. '+keyboardHelp)}
+};
+function finishVoice(run,message){
+ if(activeVoice!==run)return;
+ activeVoice=null;voice.disabled=false;voiceUI(false);
+ voiceStatus.textContent=message;
+ if(run.bank&&!run.failed&&run.final&&!run.interim)bankIdea();
+}
+$('asof').value=today();
+window.addEventListener('storage',e=>{if(e.key===key){locked=true;status('Marketing changed in another tab. Further edits here are session-only. Back up before reloading.',true)}});
+$('backupNow').onclick=$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Marketing-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+function valid(v){
+ const date=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&shift(s,0)===s;
+ return v?.version===1&&Array.isArray(v.items)&&v.items.every(p=>keys.every(k=>typeof p[k]==='string'&&(!Array.isArray(options[k])||options[k].includes(p[k])))&&(!p.date||date(p.date)))&&v.imports&&typeof v.imports==='object'&&!Array.isArray(v.imports)&&Object.entries(v.imports).every(([day,rows])=>date(day)&&Array.isArray(rows)&&rows.every(p=>date(p.date)&&['text','id','format','url'].every(k=>typeof p[k]==='string')&&['Reach','Follows','Views','Likes','Saves','Shares','Comments'].every(k=>p[k]===null||Number.isFinite(p[k]))))
+}
+for(const id of ['csv','restore'])$(id).onchange=async e=>{
+ const file=e.target.files[0];if(!file)return;
+ try{
+ const raw=await file.text();let next;
+ if(id==='restore'){next=JSON.parse(raw);if(!valid(next))throw Error('Invalid backup');if(!confirm('Replace Marketing ideas and results on this device with this backup?'))return}
+ else{const day=$('asof').value,posts=parseCSV(raw);if(!day||posts.some(p=>p.date>day))throw Error('Choose an export date on or after the posts.');
+ const combined=new Map([...(db.imports[day]||[]),...posts].map(p=>[p.id,p]));
+ next={...db,imports:{...db.imports,[day]:[...combined.values()]}};if(!valid(next))throw Error('Invalid post data')}
+ if(save(next)){page=id==='csv'?'Results':'Today';render()}
+ }catch(err){$('msg').textContent=err.message;alert(err.message)}finally{e.target.value=''}
+};
+render();
+</script></html>
