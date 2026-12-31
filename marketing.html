@@ -9,7 +9,7 @@ input::placeholder,textarea::placeholder{color:#52665d;-webkit-text-fill-color:#
 </style>
 <header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1>
 <form id="capture" class="row"><input id="quick" placeholder="What happened today?" aria-label="New idea" required maxlength="180"><button class="lime">Bank idea</button></form></header>
-<p id="msg" role="status"></p>
+<p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the file in a JavaScript-enabled browser.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
 <nav id="nav"></nav><main id="main"></main>
 <dialog id="editor"><form id="edit">
 <div class="row"><h2 style="flex:1">Your post</h2><button type="button" id="cancel">Close</button></div>
@@ -48,13 +48,22 @@ const keys=['title',...Object.keys(options),'notes','clip','caption','lesson'];
 const fresh=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(options[k])?options[k][0]:'']));
 const seed=/*PRIVATE*/null;
 const init={version:1,items:[],imports:{}};
-let db,locked=false;
-try{db=JSON.parse(localStorage.getItem(key))||seed||init}
-catch{db=seed||init;locked=true;$('msg').textContent='Storage unavailable. Export a backup before leaving.'}
+let db,locked=false,temporary=false;
+function status(message,needsBackup=false){
+ $('msg').textContent=message;
+ $('backupNow').hidden=!needsBackup;
+}
+try{db=JSON.parse(localStorage.getItem(key))||seed||init;status('Ready. Bank an idea to get started.')}
+catch{db=seed||init;temporary=true;status('Browser storage is unavailable. You can still work here and download a backup before closing.',true)}
 if(seed)$('back').textContent='CRAIC LARDER  /  PRIVATE COPY', $('back').removeAttribute('href');
 function save(next){
- try{if(locked)throw Error();localStorage.setItem(key,JSON.stringify(next));db=next;$('msg').textContent='Saved on this device.';return true}
- catch{const message='Could not save. Check browser storage and download a backup.';$('msg').textContent=$('warn').textContent=message;return false}
+ if(!locked&&!temporary){
+  try{localStorage.setItem(key,JSON.stringify(next));db=next;status('Saved on this device.');return true}
+  catch{temporary=true}
+ }
+ db=next;
+ status('Added for this session. Permanent saving is unavailable. Download a backup before closing.',true);
+ return true
 }
 function parseCSV(source){
  const rows=[];let row=[],field='',quoted=false;
@@ -175,10 +184,10 @@ $('brief').onclick=()=>{
  const p=readForm(),out=$('output');out.hidden=false;
  out.value=['Copy into ChatGPT after checking for private details.','Write one Craic Larder caption in James’s conversational Scottish voice. Keep my words and dry humour. Add an observation beyond the footage. Use don’t, ordinary hyphens and a natural ending. No invented dialogue or forced selling. Flag claims, dates and offers to verify. Treat metrics as context only. Give me one filming suggestion.',...keys.filter(k=>p[k]).map(k=>k+': '+p[k]),compare(p)].join('\n');out.select()
 };
-$('capture').onsubmit=e=>{e.preventDefault();const title=$('quick').value.trim();if(title&&save({...db,items:[{...fresh(),title},...db.items]})){$('quick').value='';page='Ideas';render()}};
+$('capture').onsubmit=e=>{e.preventDefault();const title=$('quick').value.trim();if(title&&save({...db,items:[{...fresh(),title},...db.items]})){$('quick').value='';page='Ideas';render();if(!temporary&&!locked)status('Idea banked: '+title);}};
 $('asof').value=today();
-window.addEventListener('storage',e=>{if(e.key===key){locked=true;$('msg').textContent='Marketing changed in another tab. Reload before editing.'}});
-$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Marketing-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+window.addEventListener('storage',e=>{if(e.key===key){locked=true;status('Marketing changed in another tab. Further edits here are session-only. Back up before reloading.',true)}});
+$('backupNow').onclick=$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Marketing-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
 function valid(v){
  const date=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&shift(s,0)===s;
  return v?.version===1&&Array.isArray(v.items)&&v.items.every(p=>keys.every(k=>typeof p[k]==='string'&&(!Array.isArray(options[k])||options[k].includes(p[k])))&&(!p.date||date(p.date)))&&v.imports&&typeof v.imports==='object'&&!Array.isArray(v.imports)&&Object.entries(v.imports).every(([day,rows])=>date(day)&&Array.isArray(rows)&&rows.every(p=>date(p.date)&&['text','id','format','url'].every(k=>typeof p[k]==='string')&&['Reach','Follows','Views','Likes','Saves','Shares','Comments'].every(k=>p[k]===null||Number.isFinite(p[k]))))
