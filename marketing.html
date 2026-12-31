@@ -3,12 +3,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Marketing | Craic HQ</title>
 <style>
-*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:20px;background:#f6f4eb;color:#152e25;font:16px/1.45 system-ui}header,article,details{border-radius:15px;padding:18px;background:white;margin:10px 0}header{background:#102e25;color:#fff}header a{color:#defb87}h1,h2,h3,p{margin:5px 0 12px}h1{letter-spacing:-.04em;font-size:clamp(30px,5vw,54px)}small,label{font-size:14px}nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}nav{padding:8px 0}button,input,textarea,select{font:inherit;padding:10px;border-radius:9px;border:1px solid #b5c3ba;max-width:100%;background:white;color:inherit}input,textarea,select{display:block;width:100%;margin:4px 0 10px;min-width:0}button,summary{cursor:pointer;font-weight:650}button.on,.primary{background:#153d31;color:white}button:hover{border-color:#153d31}.lime{background:#defb87;color:#153d31}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px}article{overflow-wrap:anywhere}a{color:#226348}#msg{font-weight:650;color:#963e16}summary{padding:5px}details p{white-space:pre-wrap;overflow-wrap:anywhere}.tag{display:inline-block;background:#e6f0dd;padding:4px 8px;border-radius:6px;font-size:13px}.muted{color:#52665d}#capture{align-items:stretch;flex-direction:column}#quick{width:100%;min-height:110px;resize:vertical;margin:0}#capture button{align-self:flex-end}textarea{min-height:95px}#caption{min-height:165px}.week{display:grid;grid-template-columns:1fr 1fr;gap:10px}.week article{margin:0}.week button{margin-top:6px;text-align:left;width:100%}dialog{border:0;border-radius:18px;background:#f6f4eb;color:inherit;width:min(730px,96vw);max-height:93dvh}dialog::backdrop{background:#112920aa}#compare{border-left:4px solid #a4cc57;padding-left:10px}footer{margin-top:24px} @media(max-width:600px){body{padding:10px}.week{grid-template-columns:1fr}button{font-size:14px}}
+*{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:20px;background:#f6f4eb;color:#152e25;font:16px/1.45 system-ui}header,article,details{border-radius:15px;padding:18px;background:white;margin:10px 0}header{background:#102e25;color:#fff}header a{color:#defb87}h1,h2,h3,p{margin:5px 0 12px}h1{letter-spacing:-.04em;font-size:clamp(30px,5vw,54px)}small,label{font-size:14px}nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}nav{padding:8px 0}button,input,textarea,select{font:inherit;padding:10px;border-radius:9px;border:1px solid #b5c3ba;max-width:100%;background:white;color:inherit}input,textarea,select{display:block;width:100%;margin:4px 0 10px;min-width:0}button,summary{cursor:pointer;font-weight:650}button.on,.primary{background:#153d31;color:white}button:hover{border-color:#153d31}.lime{background:#defb87;color:#153d31}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px}article{overflow-wrap:anywhere}a{color:#226348}#msg{font-weight:650;color:#963e16}summary{padding:5px}details p{white-space:pre-wrap;overflow-wrap:anywhere}.tag{display:inline-block;background:#e6f0dd;padding:4px 8px;border-radius:6px;font-size:13px}.muted{color:#52665d}#capture{align-items:stretch;flex-direction:column}#quick{width:100%;min-height:110px;resize:vertical;margin:0}#capture button{align-self:flex-end}.capture-actions{justify-content:space-between}.capture-actions button{flex:1}#voice[aria-pressed="true"]{background:#9c342e;color:white;border-color:#9c342e}#voice:disabled,#bankIdea:disabled{opacity:.65;cursor:wait}textarea{min-height:95px}#caption{min-height:165px}.week{display:grid;grid-template-columns:1fr 1fr;gap:10px}.week article{margin:0}.week button{margin-top:6px;text-align:left;width:100%}dialog{border:0;border-radius:18px;background:#f6f4eb;color:inherit;width:min(730px,96vw);max-height:93dvh}dialog::backdrop{background:#112920aa}#compare{border-left:4px solid #a4cc57;padding-left:10px}footer{margin-top:24px} @media(max-width:600px){body{padding:10px}.week{grid-template-columns:1fr}button{font-size:14px}}
 input,textarea,select{color-scheme:light;color:#152e25;-webkit-text-fill-color:#152e25;caret-color:#152e25;font-size:16px}
 input::placeholder,textarea::placeholder{color:#52665d;-webkit-text-fill-color:#52665d;opacity:1}
 </style>
 <header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1>
-<form id="capture" class="row"><textarea id="quick" rows="4" placeholder="What happened today? Write as much as you like." aria-label="New idea" required></textarea><button class="lime">Bank idea</button></form></header>
+<form id="capture" class="row"><textarea id="quick" rows="4" placeholder="What happened today? Write as much as you like." aria-label="New idea" required></textarea><div class="row capture-actions"><button type="button" id="voice" aria-pressed="false">🎙 Dictate idea</button><button class="lime" id="bankIdea">Bank idea</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
 <p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the file in a JavaScript-enabled browser.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
 <nav id="nav"></nav><main id="main"></main>
 <dialog id="editor"><form id="edit">
@@ -184,7 +184,65 @@ $('brief').onclick=()=>{
  const p=readForm(),out=$('output');out.hidden=false;
  out.value=['Copy into ChatGPT after checking for private details.','Write one Craic Larder caption in James’s conversational Scottish voice. Keep my words and dry humour. Add an observation beyond the footage. Use don’t, ordinary hyphens and a natural ending. No invented dialogue or forced selling. Flag claims, dates and offers to verify. Treat metrics as context only. Give me one filming suggestion.',...keys.filter(k=>p[k]).map(k=>k+': '+p[k]),compare(p)].join('\n');out.select()
 };
-$('capture').onsubmit=e=>{e.preventDefault();const notes=$('quick').value.trim();const first=notes.replace(/\s+/g,' ');const title=first.length>100?(first.slice(0,97).replace(/\s+\S*$/,'')||first.slice(0,97))+'…':first;if(notes&&save({...db,items:[{...fresh(),title,notes},...db.items]})){$('quick').value='';page='Ideas';render();if(!temporary&&!locked)status('Idea banked: '+title);}};
+function bankIdea(){
+ const notes=$('quick').value.trim(),first=notes.replace(/\s+/g,' ');
+ const title=first.length>100?(first.slice(0,97).replace(/\s+\S*$/,'')||first.slice(0,97))+'…':first;
+ if(!notes){$('voiceStatus').textContent='Add a thought first.';return false}
+ if(save({...db,items:[{...fresh(),title,notes},...db.items]})){
+  $('quick').value='';page='Ideas';render();
+  if(!temporary&&!locked)status('Idea banked: '+title);
+  $('voiceStatus').textContent='Idea added to your bank.';return true
+ }
+ return false
+}
+$('capture').onsubmit=e=>{e.preventDefault();if(activeVoice)return;bankIdea()};
+const SpeechEngine=window.SpeechRecognition||window.webkitSpeechRecognition;
+const voice=$('voice'),voiceStatus=$('voiceStatus'),quick=$('quick');
+let activeVoice=null;
+const keyboardHelp='Use your keyboard’s microphone to dictate into the idea box, then tap Bank idea.';
+function voiceUI(listening){
+ voice.textContent=listening?'■ Stop & bank':'🎙 Dictate idea';
+ voice.setAttribute('aria-pressed',String(listening));
+ $('bankIdea').disabled=listening;quick.readOnly=listening;
+}
+voiceStatus.textContent=SpeechEngine?'Tap Dictate idea to speak. Your browser may use its online speech service. Only the text is kept by this planner.':keyboardHelp;
+voice.onclick=()=>{
+ if(activeVoice){
+  const run=activeVoice;
+  run.bank=true;voice.disabled=true;voiceStatus.textContent='Finishing your transcription…';
+  try{run.engine.stop()}catch{run.bank=false;finishVoice(run,'Unable to finish dictation. Check the text and tap Bank idea.')}
+  return
+ }
+ if(!SpeechEngine){quick.focus();voiceStatus.textContent=keyboardHelp;return}
+ let engine;
+ try{engine=new SpeechEngine()}catch{quick.focus();voiceStatus.textContent=keyboardHelp;return}
+ const run={engine,base:quick.value.trim(),final:'',interim:'',bank:false,failed:false};
+ activeVoice=run;
+ engine.lang='en-GB';engine.continuous=true;engine.interimResults=true;engine.maxAlternatives=1;
+ engine.onstart=()=>{if(activeVoice===run)voiceStatus.textContent='Listening… tap Stop & bank when finished.'};
+ engine.onresult=e=>{
+  if(activeVoice!==run)return;
+  const finals=[],interims=[];
+  for(let i=0;i<e.results.length;i++){
+   const result=e.results[i],word=result[0]?.transcript?.trim();
+   if(word)(result.isFinal?finals:interims).push(word)
+  }
+  run.final=finals.join(' ');run.interim=interims.join(' ');
+  quick.value=[run.base,[run.final,run.interim].filter(Boolean).join(' ')].filter(Boolean).join('\n');
+ };
+ engine.onerror=e=>{if(activeVoice!==run)return;run.failed=true;run.bank=false;
+  finishVoice(run,'Dictation unavailable ('+String(e.error||'microphone error')+'). '+keyboardHelp)};
+ engine.onend=()=>{if(activeVoice!==run)return;finishVoice(run,run.final||run.interim?'Check your transcript, continue dictating or tap Bank idea.':'No speech recognised. '+keyboardHelp)};
+ engine.onnomatch=()=>{if(activeVoice===run){run.bank=false;voiceStatus.textContent='No speech recognised. Try again or use keyboard dictation.'}};
+ voiceUI(true);voiceStatus.textContent='Opening microphone… allow access if prompted.';
+ try{engine.start()}catch{run.bank=false;finishVoice(run,'Could not start the microphone. '+keyboardHelp)}
+};
+function finishVoice(run,message){
+ if(activeVoice!==run)return;
+ activeVoice=null;voice.disabled=false;voiceUI(false);
+ voiceStatus.textContent=message;
+ if(run.bank&&!run.failed&&run.final&&!run.interim)bankIdea();
+}
 $('asof').value=today();
 window.addEventListener('storage',e=>{if(e.key===key){locked=true;status('Marketing changed in another tab. Further edits here are session-only. Back up before reloading.',true)}});
 $('backupNow').onclick=$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Marketing-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
