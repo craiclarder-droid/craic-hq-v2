@@ -872,6 +872,108 @@ function refreshDeliveryPriceAlert(){
   box.querySelector("[data-price-details]").textContent=details;
   box.querySelector("[data-price-note]").textContent=note;
   box.querySelector("[data-price-note]").hidden=!note;
+  refreshDeliveryMarginImpact(r?.id,result);
+}
+function estimateDeliveryMarginImpact(data,draft) {
+  const validNumber=x=>{if((typeof x!=="string"&&typeof x!=="number")||String(x).trim()==="")return null;const n=Number(x);return Number.isFinite(n)&&n>0?n:null};
+  const obj=x=>x&&typeof x==="object"&&!Array.isArray(x);
+  const has=(x,k)=>obj(x)&&Object.prototype.hasOwnProperty.call(x,k);
+  const unit=r=>String(r?.unit||"").trim().toLowerCase();
+  const compatible=r=>r?.type==="Ingredient"?unit(r)==="g":r?.type==="Packaging"?unit(r)==="item":false;
+  const resources=Array.isArray(data?.resources)?data.resources:[], blends=Array.isArray(data?.blends)?data.blends:[];
+  const rid=draft?.resourceId;
+  const selected=resources.find(r=>r?.id===rid&&r.active!==false);
+  if(!selected)return {status:"no-resource",rows:[]};
+  if(!compatible(selected)||draft?.priorUnitMismatch)return {status:"unit-review",rows:[]};
+  const qty=validNumber(draft?.quantity),paid=validNumber(draft?.cost);
+  if(qty===null||paid===null)return {status:"waiting",rows:[]};
+  const rate=paid/qty;
+  if(!Number.isFinite(rate)||rate<=0)return {status:"waiting",rows:[]};
+  const oldRate=validNumber(selected.costPerUnit);
+  const pkg=obj(data?.packagingConfig)?data.packagingConfig:null;
+  const rows=[];
+  for(const b of blends.filter(x=>x&&x.active!==false)){
+    const recipe=obj(data?.recipes?.[b.id])?data.recipes[b.id]:null;
+    const ingredientAffected=selected.type==="Ingredient"&&has(recipe,rid);
+    const packagingAffected=selected.type==="Packaging"&&pkg?.[rid]?.enabled===true;
+    if(!ingredientAffected&&!packagingAffected)continue;
+    let before=0,after=0,missingBefore=[],missingAfter=[],selectedUsage=null;
+    const failBoth=label=>{missingBefore.push(label);missingAfter.push(label)};
+    function addLine(lineId,usage,type) {
+      const resource=resources.find(r=>r?.id===lineId);
+      const label=String(resource?.name||lineId);
+      const count=validNumber(usage);
+      if(!resource||resource.type!==type||resource.active===false||!compatible(resource)||count===null){
+        failBoth(label+" (check quantity / unit)");return;
+      }
+      const currentRate=validNumber(resource.costPerUnit),nextRate=lineId===rid?rate:currentRate;
+      if(lineId===rid)selectedUsage=count;
+      const oldCost=currentRate===null?null:currentRate*count,nextCost=nextRate===null?null:nextRate*count;
+      if(oldCost===null||!Number.isFinite(oldCost))missingBefore.push(label+" (missing cost)");else before+=oldCost;
+      if(nextCost===null||!Number.isFinite(nextCost))missingAfter.push(label+" (missing cost)");else after+=nextCost;
+    }
+    if(!recipe||Object.keys(recipe).length===0)failBoth("master recipe");
+    else for(const [lineId,usage] of Object.entries(recipe))addLine(lineId,usage,"Ingredient");
+    if(!pkg)failBoth("packaging setup");
+    else for(const [lineId,cfg] of Object.entries(pkg)){
+      if(cfg?.enabled!==true)continue;
+      const r=resources.find(x=>x?.id===lineId);
+      // Archived package skipped consistently with packagingUsage().
+      if(r?.active===false)continue;
+      addLine(lineId,cfg.qtyPerPouch,"Packaging");
+    }
+    if(!Number.isFinite(before))missingBefore.push("cost calculation");
+    if(!Number.isFinite(after))missingAfter.push("cost calculation");
+    before=missingBefore.length?null:before;
+    after=missingAfter.length?null:after;
+    const rawDelta=oldRate!==null&&selectedUsage!==null?(rate-oldRate)*selectedUsage:null;
+    const delta=rawDelta!==null&&Number.isFinite(rawDelta)?(Math.abs(rawDelta)<=Math.max(rate,oldRate)*selectedUsage*1e-10?0:rawDelta):null;
+    const channels=["wholesale","retail","market"].map(key=>{
+      const price=validNumber(b[key]);
+      const get=total=>price===null||total===null?null:{spread:price-total,marginPct:(price-total)/price*100};
+      const a=get(before),z=get(after);
+      return {key,price,before:a&&Number.isFinite(a.marginPct)&&Number.isFinite(a.spread)?a:null,after:z&&Number.isFinite(z.marginPct)&&Number.isFinite(z.spread)?z:null};
+    });
+    rows.push({blendId:b.id,name:String(b.name||b.id),selectedUsage,delta,before,after,missingBefore:[...new Set(missingBefore)],missingAfter:[...new Set(missingAfter)],channels});
+  }
+  return {status:rows.length?"ready":"no-affected",rows:rows.sort((a,b)=>Math.abs(b.delta??0)-Math.abs(a.delta??0))};
+}
+
+function renderDeliveryMarginImpact(result) {
+  const escape=value=>String(value??"").replace(/[&<>"']/g,m=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"}[m]));
+  const gbp=n=>new Intl.NumberFormat("en-GB",{style:"currency",currency:"GBP",minimumFractionDigits:2,maximumFractionDigits:6}).format(n);
+  const rate=n=>n===null?"Unavailable":gbp(n);
+  const pct=x=>x===null?"Unavailable":x.marginPct.toFixed(2)+"%";
+  const note="<p class=\"small\">Preview only: current recipe ingredient and enabled per-pouch packaging cost, compared with the cost you have entered. It is not batch history or accounting profit. Selling margins use your recorded single-pouch prices; discounts, delivery fees, postage, labour and other selling costs are excluded unless already configured as per-pouch material costs.</p>";
+  if(result.status!=="ready"){
+    const messages={"no-resource":"Select a resource.","unit-review":"Check resource and recipe units before estimating the effect.","waiting":"Enter a positive quantity and paid cost.","no-affected":"No active recipe or enabled packaging uses this resource."};
+    return "<strong>Recipe cost impact</strong><p>"+escape(messages[result.status]||"Preview unavailable.")+"</p>";
+  }
+  const known=result.rows.filter(row=>row.delta!==null),max=known[0];
+  const summary=max?(max.delta===0?"No change for "+max.name:(max.delta>0?"+":"−")+gbp(Math.abs(max.delta))+" per pouch for "+max.name+" ("+(max.delta>0?"+":"−")+gbp(Math.abs(max.delta)*100)+" per 100)"):"Cost change unavailable until the previous rate and recipe quantities are recorded.";
+  const anyBelow=result.rows.some(row=>row.channels.some(c=>c.after&&c.after.spread<0));
+  const incomplete=result.rows.some(row=>row.delta===null||row.before===null||row.after===null);
+  return "<strong>Recipe cost impact · "+result.rows.length+" affected</strong><p>"+escape(summary)+"</p>"+(incomplete?"<p class=\"small\">Some affected blends have missing costs or units. Check details.</p>":"")+(anyBelow?"<p role=\"status\"><strong>Material cost exceeds a configured selling price. Check the details below.</strong></p>":"")+"<details><summary>See affected blends and material margins</summary>"+note+result.rows.map(row=>{
+    const impact=row.delta===null?"Change unavailable":row.delta===0?"No cost change":(row.delta>0?"+":"−")+gbp(Math.abs(row.delta))+" per pouch ("+(row.delta>0?"+":"−")+gbp(Math.abs(row.delta)*100)+" per 100)";
+    const issues=[...new Set([...row.missingBefore,...row.missingAfter])];
+    const below=row.channels.filter(c=>c.after&&c.after.spread<0).map(c=>({wholesale:"Wholesale",retail:"Retail",market:"Market"}[c.key]));
+    const title="<strong>"+escape(row.name)+"</strong><p style=\"margin:.25em 0\">"+escape(impact)+"</p><p class=\"small\" style=\"margin:.25em 0\">Estimated material cost: "+escape(rate(row.before))+" → "+escape(rate(row.after))+"</p>";
+    const warning=below.length?"<p role=\"status\"><strong>Material costs exceed configured "+escape(below.join(", "))+" price.</strong></p>":"";
+    const missing=issues.length?"<p class=\"small\">Check costs or units: "+escape(issues.join(", "))+".</p>":"";
+    const channels=row.channels.map(c=>"<p class=\"small\" style=\"margin:.35em 0\">"+escape(({wholesale:"Wholesale",retail:"Retail",market:"Market"}[c.key]))+" "+escape(c.price===null?"(price unavailable)":"("+gbp(c.price)+")")+": "+escape(pct(c.before))+" → "+escape(pct(c.after))+"</p>").join("");
+    return "<div style=\"border-top:1px solid var(--line,#d9d1c3);padding-top:.6rem;margin-top:.6rem;overflow-wrap:anywhere\">"+title+warning+missing+"<details><summary>Configured single-pouch material margins</summary>"+channels+"</details></div>";
+  }).join("")+"</details>";
+}
+function refreshDeliveryMarginImpact(resourceId,priceCheck) {
+  const box=document.getElementById("dMarginImpact");
+  if(!box)return;
+  const get=id=>document.getElementById(id)?.value??"";
+  const markup=priceCheck?.status==="date"?"<strong>Recipe cost impact</strong><p>Choose a valid received date.</p>":renderDeliveryMarginImpact(estimateDeliveryMarginImpact(db,{resourceId,quantity:get("dQty"),cost:get("dCost"),priorUnitMismatch:priceCheck?.status==="different-unit"}));
+  // Blur may fire a duplicate change event: don't replace a live details target.
+  if(box._craicMarginMarkup===markup)return;
+  const expanded=box.querySelector("details")?.open;
+  box.innerHTML=markup;box._craicMarginMarkup=markup;
+  if(expanded)box.querySelector("details")?.setAttribute("open","");
 }
 function deliveriesView(){
   app.innerHTML=`<section class="card"><h2>Record Delivery / Supplier Lot</h2>
@@ -879,15 +981,16 @@ function deliveriesView(){
   <div><label>Resource</label><select id="dRes">${options(activeResources(),"id","name")}</select></div>
   <div><label id="dQuantityLabel" for="dQty">Quantity</label><input id="dQty" type="number" step="0.01"></div><div><label for="dCost">Cost paid (£)</label><input id="dCost" type="number" step="0.01"></div></div>
   <div id="dPriceAlert" class="summary-box" role="status" aria-live="polite" aria-atomic="true" style="overflow-wrap:anywhere"><strong>Price check</strong><p data-price-details style="margin:6px 0"></p><p data-price-note class="small" style="margin:6px 0 0"></p></div>
+  <div id="dMarginImpact" class="summary-box" style="overflow-wrap:anywhere"><strong>Recipe cost impact</strong></div>
   <div class="row"><div><label>Supplier</label><input id="dSupplier" list="supplierNames"><datalist id="supplierNames">${[...new Set([...db.resources.map(r=>r.supplier),...db.ingredientBatches.map(l=>l.supplier)].filter(Boolean))].sort().map(s=>`<option value="${esc(s)}"></option>`).join("")}</datalist></div><div><label>Supplier batch code</label><input id="dBatch"></div>
   <div><label>Best before</label><input id="dBBE" type="date"></div></div>
   <label>Notes</label><textarea id="dNotes"></textarea><div class="actions"><button onclick="addDelivery()">Save delivery lot</button><button class="secondary" onclick="addOpeningBalance()">Save as opening balance</button></div></section>
-  <section class="card"><h2>Delivery History</h2><input placeholder="Search all deliveries" oninput="filterDeliveryRows(this.value)"><table id="deliveryHistory"><tr><th>Date</th><th>Resource</th><th>Supplier batch</th><th>Received</th><th>Remaining</th><th>Supplier</th><th>Best before</th><th>Cost paid</th><th>Unit cost</th><th>Action</th></tr>
+  <section class="card"><h2>Delivery History</h2><input placeholder="Search all deliveries" oninput="filterDeliveryRows(this.value)"><div role="region" aria-label="Scrollable delivery history" tabindex="0" style="max-width:100%;overflow-x:auto"><table id="deliveryHistory"><tr><th>Date</th><th>Resource</th><th>Supplier batch</th><th>Received</th><th>Remaining</th><th>Supplier</th><th>Best before</th><th>Cost paid</th><th>Unit cost</th><th>Action</th></tr>
   ${db.ingredientBatches.slice().reverse().map(d=>{
     const used=Number(d.remaining)<Number(d.quantity) || db.productionRuns.some(r=>(r.inputs||r.ingredients||[]).some(i=>i.lotId===d.id));
     return `<tr><td>${d.receivedDate}</td><td>${resource(d.resourceId)?.name||""}</td><td><b>${esc(d.supplierBatch)}</b></td><td>${fmt(d.quantity)}</td><td>${fmt(d.remaining)}</td><td>${esc(d.supplier)}</td><td>${esc(d.bestBefore||"Not recorded")}</td><td>${money(d.cost||0)}</td><td>${d.quantity>0?(Number(d.cost||0)/Number(d.quantity)).toFixed(6):"—"}</td>
     <td><button onclick="correctLotCost(\'${d.id}\')">Correct cost</button><button onclick="correctLotBestBefore('${d.id}')">Correct best before</button>${used?'<span class="badge warn">Used — locked</span>':`<button class="danger" onclick="deleteDeliveryLot('${d.id}')">Delete</button>`}</td></tr>`;
-  }).join("")}</table></section>`;
+  }).join("")}</table></div></section>`;
   for(const id of ["dRes","dDate","dQty","dCost","dSupplier"]){
     const field=document.getElementById(id);field.addEventListener("input",refreshDeliveryPriceAlert);field.addEventListener("change",refreshDeliveryPriceAlert);
   }
