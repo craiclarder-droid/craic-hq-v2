@@ -6,15 +6,18 @@
 *{box-sizing:border-box}body{margin:auto;max-width:1060px;padding:20px;background:#f6f4eb;color:#152e25;font:16px/1.45 system-ui}header,article,details{border-radius:15px;padding:18px;background:white;margin:10px 0}header{background:#102e25;color:#fff}header a{color:#defb87}h1,h2,h3,p{margin:5px 0 12px}h1{letter-spacing:-.04em;font-size:clamp(30px,5vw,54px)}small,label{font-size:14px}nav,.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}nav{padding:8px 0}button,input,textarea,select{font:inherit;padding:10px;border-radius:9px;border:1px solid #b5c3ba;max-width:100%;background:white;color:inherit}input,textarea,select{display:block;width:100%;margin:4px 0 10px;min-width:0}button,summary{cursor:pointer;font-weight:650}button.on,.primary{background:#153d31;color:white}button:hover{border-color:#153d31}.lime{background:#defb87;color:#153d31}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(215px,100%),1fr));gap:10px}article{overflow-wrap:anywhere}a{color:#226348}#msg{font-weight:650;color:#963e16}summary{padding:5px}details p{white-space:pre-wrap;overflow-wrap:anywhere}.tag{display:inline-block;background:#e6f0dd;padding:4px 8px;border-radius:6px;font-size:13px}.muted{color:#52665d}#capture{align-items:stretch;flex-direction:column}#quick{width:100%;min-height:110px;resize:vertical;margin:0}#capture button{align-self:flex-end}.capture-actions{justify-content:space-between}.capture-actions button{flex:1}#voice[aria-pressed="true"]{background:#9c342e;color:white;border-color:#9c342e}#voice:disabled,#bankIdea:disabled{opacity:.65;cursor:wait}textarea{min-height:95px}#caption{min-height:165px}.week{display:grid;grid-template-columns:1fr 1fr;gap:10px}.week article{margin:0}.week button{margin-top:6px;text-align:left;width:100%}dialog{border:0;border-radius:18px;background:#f6f4eb;color:inherit;width:min(730px,96vw);max-height:93dvh}dialog::backdrop{background:#112920aa}#compare{border-left:4px solid #a4cc57;padding-left:10px}footer{margin-top:24px} @media(max-width:600px){body{padding:10px}.week{grid-template-columns:1fr}button{font-size:14px}}
 input,textarea,select{color-scheme:light;color:#152e25;-webkit-text-fill-color:#152e25;caret-color:#152e25;font-size:16px}
 input::placeholder,textarea::placeholder{color:#52665d;-webkit-text-fill-color:#52665d;opacity:1}
-
-#voice{color:#152e25;-webkit-text-fill-color:#152e25}#voice[aria-pressed="true"]{color:white;-webkit-text-fill-color:white}
+header button{color:#152e25;-webkit-text-fill-color:#152e25}#voice[aria-pressed="true"]{color:white;-webkit-text-fill-color:white}
+#voiceStatus{min-height:2.8em;line-height:1.35}#msg{border-radius:10px;padding:10px 12px;background:#fff;color:#214d36;margin:8px 0;scroll-margin-top:8px}#msg[data-error="true"]{color:#873617;background:#fff1df}
+#editor{padding:0;overflow:auto;max-height:92vh;max-height:92dvh}#edit{padding:14px}#editorHead{position:sticky;top:0;z-index:1;background:#f6f4eb;border-bottom:1px solid #d5dcd3;margin:-14px -14px 14px;padding:12px}#editorHead h2{margin:0}#warn{color:#9c342e;font-weight:650;white-space:pre-wrap;margin:4px 0}#warn:empty{display:none}
+#draftStatus{font-size:13px;color:#dcebcf;margin:0}button{min-height:44px}#keyboard{background:#fff;color:#152e25}#voice{background:#e7eee7}#voice[aria-pressed="true"]{background:#9c342e}#capture .capture-actions button{align-self:stretch}#capture .capture-actions #bankIdea{flex:1 1 100%}#nav{position:sticky;top:0;z-index:2;background:#f6f4eb;box-shadow:0 3px 10px #152e250b}#main{scroll-margin-top:85px}
+@media(max-width:600px){#editorHead .row{gap:5px}#editorHead h2{font-size:20px}#editorHead button{padding:8px 10px}#nav{gap:5px}#nav button{padding:8px 9px}}
 </style>
-<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1>
-<form id="capture" class="row"><textarea id="quick" rows="4" placeholder="What happened today? Write as much as you like." aria-label="New idea" required></textarea><div class="row capture-actions"><button type="button" id="voice" aria-pressed="false">🎙 Dictate idea</button><button class="lime" id="bankIdea">Bank idea</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
-<p id="msg" role="status" aria-live="polite">Loading planner… If this does not disappear, open this web address directly in Safari.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
+<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1><small style="color:#c7dbd0">Version 1.1 · Idea capture</small>
+<form id="capture" class="row"><textarea id="quick" rows="5" placeholder="What happened today? Write or dictate as much as you like." aria-label="New idea"></textarea><p id="draftStatus" aria-live="polite"></p><div class="row capture-actions"><button type="button" id="keyboard">🎙 Keyboard dictation</button><button type="button" id="voice" aria-pressed="false">Browser mic</button><button type="submit" class="lime" id="bankIdea">Save to idea bank</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
+<p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the web address in Safari.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
 <nav id="nav"></nav><main id="main"></main>
-<dialog id="editor"><form id="edit">
-<div class="row"><h2 style="flex:1">Your post</h2><button type="button" id="cancel">Close</button></div>
+<dialog id="editor"><form id="edit" novalidate>
+<div id="editorHead"><div class="row"><h2 style="flex:1">Your post</h2><button type="button" id="cancel">Close</button><button type="submit" class="primary" id="saveTop">Save post</button></div><p id="warn" role="alert"></p><button type="button" id="editorRecovery" hidden>Download recovery copy</button></div>
 <label>Idea or opening line<input id="title" required maxlength="180"></label>
 <div class="grid" id="fields"></div>
 <label>What happened? What’s your take?<textarea id="notes"></textarea></label>
@@ -22,8 +25,8 @@ input::placeholder,textarea::placeholder{color:#52665d;-webkit-text-fill-color:#
 <section id="compare"></section>
 <label>Your caption<textarea id="caption"></textarea></label>
 <label>Result or lesson for next time<input id="lesson"></label>
-<div class="row"><button class="primary">Save post</button><button type="button" id="brief">Prepare caption brief</button><button type="button" id="remove">Remove</button></div>
-<textarea id="output" aria-label="Brief to copy" readonly hidden></textarea><p id="warn" role="alert"></p>
+<div class="row"><button type="submit" class="primary">Save post</button><button type="button" id="brief">Prepare caption brief</button><button type="button" id="remove">Remove</button></div>
+<textarea id="output" aria-label="Brief to copy" readonly hidden></textarea>
 </form></dialog>
 <footer><details><summary>Data & backups</summary>
 <p>Saved in this browser only, separately from HQ records. Back up before switching devices or clearing data. The backup includes your notes and imported results. Keep it private.</p>
@@ -32,7 +35,7 @@ input::placeholder,textarea::placeholder{color:#52665d;-webkit-text-fill-color:#
 <label>Import Meta Instagram CSV • English headers, US dates<input type="file" id="csv" accept=".csv"></label>
 <label>Export date<input type="date" id="asof"></label>
 <p id="imports"></p></details>
-<small>Drafts only. Nothing is published or sent to an AI service. Open in a browser to use the controls.</small></footer>
+<small>Nothing is published automatically. Browser dictation may use your browser’s speech service. Marketing records stay in this browser unless you export them.</small></footer>
 <script>
 'use strict';
 const $=id=>document.getElementById(id);
@@ -50,23 +53,38 @@ const keys=['title',...Object.keys(options),'notes','clip','caption','lesson'];
 const fresh=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(options[k])?options[k][0]:'']));
 const seed=/*PRIVATE*/null;
 const init={version:1,items:[],imports:{}};
-let db,locked=false,temporary=false;
-function status(message,needsBackup=false){
- $('msg').textContent=message;
- $('backupNow').hidden=!needsBackup;
+let db,lastRaw=null,storageUnavailable=false,invalidStore=false,pendingBackup=null;
+function status(message,error=false){
+ $('msg').textContent=message;$('msg').dataset.error=String(error);
+ $('backupNow').hidden=!error||!pendingBackup;
 }
-try{db=JSON.parse(localStorage.getItem(key))||seed||init;status('Ready. Bank an idea to get started.')}
-catch{db=seed||init;temporary=true;status('Browser storage is unavailable. You can still work here and download a backup before closing.',true)}
+try{
+ lastRaw=localStorage.getItem(key);
+ if(lastRaw!==null){const loaded=JSON.parse(lastRaw);if(!valid(loaded))throw Error('Invalid stored data');db=loaded}
+ else db=seed||init;
+ status('Ready. Your ideas and posts are saved on this device.');
+}catch(err){
+ db=seed||init;
+ if(lastRaw!==null)invalidStore=true;else storageUnavailable=true;
+ status(invalidStore?'Existing records could not be opened. They have not been overwritten. Restore a known backup to recover them.':'Browser storage is unavailable. Open in Safari with storage enabled before saving.',true);
+}
 if(seed)$('back').textContent='CRAIC LARDER  /  PRIVATE COPY', $('back').removeAttribute('href');
-function save(next){
- if(!locked&&!temporary){
-  try{localStorage.setItem(key,JSON.stringify(next));db=next;status('Saved on this device.');return true}
-  catch{temporary=true}
+function save(next,{restore=false}={}){
+ try{
+  if(invalidStore&&!restore)throw Error('Existing records could not be opened. Restore your backup first.');
+  if(localStorage.getItem(key)!==lastRaw)throw Error('Marketing changed in another tab. Keep this draft, download a recovery copy, then reopen this page.');
+  const raw=JSON.stringify(next);
+  localStorage.setItem(key,raw);
+  if(localStorage.getItem(key)!==raw)throw Error('Storage did not confirm the save.');
+  lastRaw=raw;db=next;pendingBackup=null;storageUnavailable=false;invalidStore=false;
+  status('Saved on this device.');return true;
+ }catch(err){
+  pendingBackup=next;
+  status('Not saved: '+(err.name==='QuotaExceededError'?'Device storage is full.':err.message||'Storage unavailable.')+' Your text is still here. Download a recovery copy before closing.',true);
+  return false;
  }
- db=next;
- status('Added for this session. Permanent saving is unavailable. Download a backup before closing.',true);
- return true
 }
+function showSaved(message){status(message); $('msg').scrollIntoView({block:'nearest',behavior:'auto'});}
 function parseCSV(source){
  const rows=[];let row=[],field='',quoted=false;
  source=source.replace(/^\uFEFF/,'').replace(/\r\n?/g,'\n');
@@ -157,7 +175,7 @@ document.addEventListener('click',e=>{
  if(act==='edit'||act==='new')return edit(act==='edit'?+id:-1,act==='new'?id:'');
  if(act==='suggest'){
  const plan=suggest();$('proposal').innerHTML=plan.length?'<article>Shortest tasks first. Two dates left free.<p>'+plan.map(x=>uk(x.date)+' • '+esc(x.p.title)).join('<br>')+'</p>'+button('Accept dates','accept')+'</article>':'<p>Add undated ideas or pick a week with at least three free days.</p>';return}
- if(act==='accept'){const plan=suggest();if(!save({...db,items:db.items.map(p=>{const x=plan.find(t=>t.p===p);return x?{...p,date:x.date}:p})}))return}
+ if(act==='accept'){const plan=suggest();if(!save({...db,items:db.items.map(p=>{const x=plan.find(t=>t.p===p);return x?{...p,date:x.date}:p})}))return;status(plan.length+' dates saved to your calendar.')}
  if(act==='signal'){if(!save({...db,items:db.items.concat(signal)}))return;week='2026-12-28'}
  if(act==='page')page=id;
  if(act==='prev'||act==='next')week=shift(week,act==='prev'?-7:7);
@@ -171,85 +189,109 @@ function dirty(){return JSON.stringify(readForm())!==before}
 $('editor').oncancel=e=>{if(dirty()&&!confirm('Discard unsaved edits?'))e.preventDefault()};
 function edit(i,date){
  editing=i;const p=i<0?{...fresh(),date}:db.items[i];
- keys.forEach(k=>$(k).value=p[k]);$('warn').textContent='';$('remove').hidden=i<0;$('output').hidden=true;
+ keys.forEach(k=>$(k).value=p[k]);$('warn').textContent='';$('editorRecovery').hidden=true;$('remove').hidden=i<0;$('output').hidden=true;
  before=JSON.stringify(readForm());$('compare').textContent=compare(p);$('editor').showModal();
 }
 $('edit').oninput=()=>{$('compare').textContent=compare(readForm());$('output').hidden=true};
 $('cancel').onclick=()=>{if(!dirty()||confirm('Discard unsaved edits?'))$('editor').close()};
 $('edit').onsubmit=e=>{
- e.preventDefault();const p=readForm();if(!p.title.trim())return;
+ e.preventDefault();const p=readForm();p.title=p.title.trim();
+ if(!p.title){$('warn').textContent='Give this post a title before saving.';$('title').focus();return}
+ if($('minutes').validity&&!$('minutes').validity.valid){$('warn').textContent='Enter a whole number of minutes, or leave it blank.';$('minutes').focus();return}
  const items=db.items.slice();items[editing<0?items.length:editing]=p;
- if(save({...db,items})){if(p.date)week=monday(p.date);$('editor').close();render()}
+ if(save({...db,items})){
+  if(p.date){week=monday(p.date);page='Week'}else page='Ideas';
+  $('editor').close();render();showSaved('Post saved · '+(p.date?uk(p.date):'Idea bank')+' · '+p.title);
+ }else{$('warn').textContent=$('msg').textContent;$('editorRecovery').hidden=false;$('editorHead').scrollIntoView({block:'nearest'});}
 };
-$('remove').onclick=()=>{if(editing>=0&&confirm('Remove this draft?')&&save({...db,items:db.items.filter((_,i)=>i!==editing)})){$('editor').close();render()}};
+$('remove').onclick=()=>{if(editing>=0&&confirm('Remove this draft?')){if(save({...db,items:db.items.filter((_,i)=>i!==editing)})){$('editor').close();render();showSaved('Draft removed.')}else {$('warn').textContent=$('msg').textContent;$('editorRecovery').hidden=false}}};
 $('brief').onclick=()=>{
  const p=readForm(),out=$('output');out.hidden=false;
  out.value=['Copy into ChatGPT after checking for private details.','Write one Craic Larder caption in James’s conversational Scottish voice. Keep my words and dry humour. Add an observation beyond the footage. Use don’t, ordinary hyphens and a natural ending. No invented dialogue or forced selling. Flag claims, dates and offers to verify. Treat metrics as context only. Give me one filming suggestion.',...keys.filter(k=>p[k]).map(k=>k+': '+p[k]),compare(p)].join('\n');out.select()
 };
+const quick=$('quick'),voice=$('voice'),voiceStatus=$('voiceStatus'),draftKey=key+'.capture';
+const keyboardHelp='Tap the idea box, then the microphone on your iPhone keyboard. Speak, review the text and tap Save to idea bank.';
+function rememberDraft(){
+ try{
+  const v=quick.value;if(v)localStorage.setItem(draftKey,v);else localStorage.removeItem(draftKey);
+  $('draftStatus').textContent=v?'Draft kept on this device until you save.':'';
+ }catch{$('draftStatus').textContent='Draft not backed up. Keep this page open until saved.'}
+}
+try{const draft=localStorage.getItem(draftKey);if(draft){quick.value=draft;$('draftStatus').textContent='Recovered your unfinished idea.'}}catch{}
+quick.addEventListener('input',rememberDraft);
 function bankIdea(){
- const notes=$('quick').value.trim(),first=notes.replace(/\s+/g,' ');
+ const notes=quick.value.trim(),first=notes.replace(/\s+/g,' ');
  const title=first.length>100?(first.slice(0,97).replace(/\s+\S*$/,'')||first.slice(0,97))+'…':first;
- if(!notes){$('voiceStatus').textContent='Add a thought first.';return false}
+ if(!notes){voiceStatus.textContent='Add or dictate an idea first.';quick.focus();return false}
  if(save({...db,items:[{...fresh(),title,notes},...db.items]})){
-  $('quick').value='';page='Ideas';render();
-  if(!temporary&&!locked)status('Idea banked: '+title);
-  $('voiceStatus').textContent='Idea added to your bank.';return true
+  quick.value='';rememberDraft();quick.blur();page='Ideas';render();showSaved('Idea saved to your bank · '+title);
+  voiceStatus.textContent='✓ Saved. Your idea is in the Ideas tab.';return true;
  }
- return false
+ voiceStatus.textContent=$('msg').textContent;return false;
 }
-$('capture').onsubmit=e=>{e.preventDefault();if(activeVoice)return;bankIdea()};
+$('capture').onsubmit=e=>{e.preventDefault();if(activeVoice){stopVoice(true);return}bankIdea()};
 const SpeechEngine=window.SpeechRecognition||window.webkitSpeechRecognition;
-const voice=$('voice'),voiceStatus=$('voiceStatus'),quick=$('quick');
 let activeVoice=null;
-const keyboardHelp='Use your keyboard’s microphone to dictate into the idea box, then tap Bank idea.';
-function voiceUI(listening){
- voice.textContent=listening?'■ Stop & bank':'🎙 Dictate idea';
- voice.setAttribute('aria-pressed',String(listening));
- $('bankIdea').disabled=listening;quick.readOnly=listening;
+function voiceUI(listening,stopping=false){
+ voice.textContent=stopping?'Finishing…':listening?'■ Stop dictation':'Browser mic';
+ voice.setAttribute('aria-pressed',String(listening));voice.disabled=stopping;
+ $('bankIdea').textContent=stopping?'Save requested…':listening?'Stop & save to idea bank':'Save to idea bank';
+ $('bankIdea').disabled=stopping;
+ $('keyboard').disabled=listening;quick.readOnly=listening;
 }
-voiceStatus.textContent=SpeechEngine?'Tap Dictate idea to speak. Your browser may use its online speech service. Only the text is kept by this planner.':keyboardHelp;
+voiceStatus.textContent='For longer ideas, use keyboard dictation. Browser mic is optional; review its transcription before saving.';
+$('keyboard').onclick=()=>{quick.focus();voiceStatus.textContent=keyboardHelp};
+if(!SpeechEngine){voice.hidden=true;voiceStatus.textContent=keyboardHelp}
+function stopVoice(bank){
+ const run=activeVoice;if(!run||run.stopping)return;
+ run.bank=bank;run.stopping=true;clearTimeout(run.timer);voiceUI(true,true);
+ voiceStatus.textContent=bank?'Finishing transcription, then saving…':'Finishing transcription…';
+ run.timer=setTimeout(()=>finishVoice(run,'Dictation ended. Review your text or save it.'),2500);
+ try{run.engine.stop()}catch{finishVoice(run,'Dictation stopped. Review your text.')}
+}
 voice.onclick=()=>{
- if(activeVoice){
-  const run=activeVoice;
-  run.bank=true;voice.disabled=true;voiceStatus.textContent='Finishing your transcription…';
-  try{run.engine.stop()}catch{run.bank=false;finishVoice(run,'Unable to finish dictation. Check the text and tap Bank idea.')}
-  return
- }
+ if(activeVoice){stopVoice(false);return}
  if(!SpeechEngine){quick.focus();voiceStatus.textContent=keyboardHelp;return}
- let engine;
- try{engine=new SpeechEngine()}catch{quick.focus();voiceStatus.textContent=keyboardHelp;return}
- const run={engine,base:quick.value.trim(),final:'',interim:'',bank:false,failed:false};
+ let engine;try{engine=new SpeechEngine()}catch{voiceStatus.textContent=keyboardHelp;return}
+ const run={engine,base:quick.value.trim(),final:'',interim:'',bank:false,failed:false,stopping:false,timer:null};
  activeVoice=run;
  engine.lang='en-GB';engine.continuous=true;engine.interimResults=true;engine.maxAlternatives=1;
- engine.onstart=()=>{if(activeVoice===run)voiceStatus.textContent='Listening… tap Stop & bank when finished.'};
+ engine.onstart=()=>{if(activeVoice===run&&!run.stopping){clearTimeout(run.timer);voiceStatus.textContent='Listening… stop when finished, then review or save.'}};
  engine.onresult=e=>{
   if(activeVoice!==run)return;
   const finals=[],interims=[];
-  for(let i=0;i<e.results.length;i++){
-   const result=e.results[i],word=result[0]?.transcript?.trim();
-   if(word)(result.isFinal?finals:interims).push(word)
-  }
+  for(let i=0;i<e.results.length;i++){const result=e.results[i],word=result[0]?.transcript?.trim();if(word)(result.isFinal?finals:interims).push(word)}
   run.final=finals.join(' ');run.interim=interims.join(' ');
   quick.value=[run.base,[run.final,run.interim].filter(Boolean).join(' ')].filter(Boolean).join('\n');
+  rememberDraft();
  };
- engine.onerror=e=>{if(activeVoice!==run)return;run.failed=true;run.bank=false;
-  finishVoice(run,'Dictation unavailable ('+String(e.error||'microphone error')+'). '+keyboardHelp)};
- engine.onend=()=>{if(activeVoice!==run)return;finishVoice(run,run.final||run.interim?'Check your transcript, continue dictating or tap Bank idea.':'No speech recognised. '+keyboardHelp)};
- engine.onnomatch=()=>{if(activeVoice===run){run.bank=false;voiceStatus.textContent='No speech recognised. Try again or use keyboard dictation.'}};
+ engine.onerror=e=>{if(activeVoice!==run)return;
+  finishVoice(run,'Browser dictation unavailable ('+String(e.error||'microphone error')+'). '+keyboardHelp)};
+ engine.onend=()=>{if(activeVoice===run)finishVoice(run,run.final||run.interim?'Dictation ended. Review your text, then save or dictate more.':'No speech recognised. '+keyboardHelp)};
+ engine.onnomatch=()=>{if(activeVoice===run)voiceStatus.textContent='No speech recognised. '+keyboardHelp};
  voiceUI(true);voiceStatus.textContent='Opening microphone… allow access if prompted.';
- try{engine.start()}catch{run.bank=false;finishVoice(run,'Could not start the microphone. '+keyboardHelp)}
+ run.timer=setTimeout(()=>finishVoice(run,'Microphone did not start. '+keyboardHelp),8000);
+ try{engine.start()}catch{finishVoice(run,'Could not start the microphone. '+keyboardHelp)}
 };
 function finishVoice(run,message){
  if(activeVoice!==run)return;
- activeVoice=null;voice.disabled=false;voiceUI(false);
- voiceStatus.textContent=message;
- if(run.bank&&!run.failed&&run.final&&!run.interim)bankIdea();
+ clearTimeout(run.timer);activeVoice=null;
+ try{run.engine.abort()}catch{}
+ voiceUI(false);rememberDraft();voiceStatus.textContent=message;
+ if(run.bank){if(quick.value.trim())bankIdea();else voiceStatus.textContent='Nothing was captured. '+keyboardHelp}
 }
 $('asof').value=today();
-window.addEventListener('storage',e=>{if(e.key===key){locked=true;status('Marketing changed in another tab. Further edits here are session-only. Back up before reloading.',true)}});
-$('backupNow').onclick=$('backup').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='Marketing-'+today()+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)};
+window.addEventListener('storage',e=>{
+ if(e.key!==key)return;
+ if($('editor').open){status('Marketing changed in another tab. Save a recovery copy if needed before reloading.',true);$('warn').textContent=$('msg').textContent;return}
+ try{const next=e.newValue===null?init:JSON.parse(e.newValue);if(!valid(next))throw Error();db=next;lastRaw=e.newValue;render();status('Marketing updated from another tab.')}catch{status('Marketing changed in another tab. Reload before saving.',true)}
+});
+function downloadBackup(data){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));a.download='Marketing-'+today()+'.json';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}
+$('backup').onclick=()=>downloadBackup(db);
+$('backupNow').textContent='Download recovery copy (includes unsaved change)';
+$('backupNow').onclick=$('editorRecovery').onclick=()=>downloadBackup(pendingBackup||db);
 function valid(v){
- const date=s=>/^\d{4}-\d\d-\d\d$/.test(s)&&shift(s,0)===s;
+ const date=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&shift(s,0)===s;
  return v?.version===1&&Array.isArray(v.items)&&v.items.every(p=>keys.every(k=>typeof p[k]==='string'&&(!Array.isArray(options[k])||options[k].includes(p[k])))&&(!p.date||date(p.date)))&&v.imports&&typeof v.imports==='object'&&!Array.isArray(v.imports)&&Object.entries(v.imports).every(([day,rows])=>date(day)&&Array.isArray(rows)&&rows.every(p=>date(p.date)&&['text','id','format','url'].every(k=>typeof p[k]==='string')&&['Reach','Follows','Views','Likes','Saves','Shares','Comments'].every(k=>p[k]===null||Number.isFinite(p[k]))))
 }
 for(const id of ['csv','restore'])$(id).onchange=async e=>{
@@ -260,7 +302,7 @@ for(const id of ['csv','restore'])$(id).onchange=async e=>{
  else{const day=$('asof').value,posts=parseCSV(raw);if(!day||posts.some(p=>p.date>day))throw Error('Choose an export date on or after the posts.');
  const combined=new Map([...(db.imports[day]||[]),...posts].map(p=>[p.id,p]));
  next={...db,imports:{...db.imports,[day]:[...combined.values()]}};if(!valid(next))throw Error('Invalid post data')}
- if(save(next)){page=id==='csv'?'Results':'Today';render()}
+ if(save(next,{restore:id==='restore'})){page=id==='csv'?'Results':'Today';render();showSaved(id==='csv'?'Instagram results imported and saved.':'Backup restored and saved.')}else alert($('msg').textContent)
  }catch(err){$('msg').textContent=err.message;alert(err.message)}finally{e.target.value=''}
 };
 render();
