@@ -21,10 +21,19 @@ header button{color:#152e25;-webkit-text-fill-color:#152e25}#voice[aria-pressed=
 .summary-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin:10px 0}.summary-grid button{display:flex;flex-direction:column;text-align:left;min-width:0;padding:12px}.summary-grid strong{font-size:25px;line-height:1.1}
 .post-row{display:flex;flex-wrap:wrap;align-items:center;gap:7px;margin:5px 0;padding:10px;background:#fff;border-left:4px solid #bdd0bd;border-radius:9px;overflow-wrap:anywhere}.post-row .post-name{flex:1 1 160px;font-weight:650}.post-row button{font-size:13px}.post-row .tag{max-width:100%}.agenda-day{margin:16px 0}.agenda-day h3{margin-bottom:5px}.status-line{font-size:13px;color:#52665d}.queue-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media(max-width:600px){.month-grid{gap:3px}.calday{min-height:63px;padding:5px;gap:3px}.calday .calpost{display:none}.calday .num{font-size:14px}.summary-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.post-row .post-name{flex-basis:100%}.post-row button{flex:1}.dow{font-size:11px}}
-#recommendation,.recommendation{background:#edf3e5;border:1px solid #d5e4cb;border-radius:12px;padding:12px;margin:10px 0}.recommendation h3,#recommendation h3{font-size:17px}.recommendation ul,#recommendation ul{padding-left:19px;margin:7px 0}.recommendation p,#recommendation p{margin:5px 0 9px}.evidence{font-size:13px;color:#52665d}</style>
-<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1><small style="color:#c7dbd0">Version 1.2 · Calendar & production</small>
-<form id="capture" class="row"><textarea id="quick" rows="5" placeholder="What happened today? Write or dictate as much as you like." aria-label="New idea"></textarea><p id="draftStatus" aria-live="polite"></p><div class="row capture-actions"><button type="button" id="keyboard">🎙 Keyboard dictation</button><button type="button" id="voice" aria-pressed="false">Browser mic</button><button type="submit" class="lime" id="bankIdea">Save to idea bank</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
-<p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the web address in Safari.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
+#recommendation,.recommendation{background:#edf3e5;border:1px solid #d5e4cb;border-radius:12px;padding:12px;margin:10px 0}.recommendation h3,#recommendation h3{font-size:17px}.recommendation ul,#recommendation ul{padding-left:19px;margin:7px 0}.recommendation p,#recommendation p{margin:5px 0 9px}.evidence{font-size:13px;color:#52665d}
+.direction-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(210px,100%),1fr));gap:9px}
+.direction{border:1px solid #c4d0c8;border-radius:12px;padding:12px;background:#fff}
+.direction.recommended{border:2px solid #5b7738;background:#f6faea}.direction h4{margin:4px 0 6px}
+.direction p{font-size:14px;margin:7px 0}.direction .row{align-items:stretch}.direction button{font-size:14px}
+.ideacard .original{white-space:pre-wrap;max-height:145px;overflow:auto;padding:8px 0}
+.ideacard .direction:nth-child(1){background:#f6faea}
+#recommendation{scroll-margin-top:100px}.editor-actions{margin:12px 0}
+@media(max-width:500px){.direction-grid{grid-template-columns:1fr}.direction button{flex:1}}
+</style>
+<header><a href="./index.html" id="back">← Craic HQ</a><h1>Marketing</h1><small style="color:#c7dbd0">Version 1.3 · Idea studio</small>
+<form id="capture" class="row"><textarea id="quick" rows="5" placeholder="What happened today? Write or dictate as much as you like." aria-label="New idea"></textarea><p id="draftStatus" aria-live="polite"></p><div class="row capture-actions"><button type="button" id="keyboard">🎙 Keyboard dictation</button><button type="button" id="voice" aria-pressed="false">Browser mic</button><button type="submit" class="lime" id="bankIdea">Save idea</button></div><p id="voiceStatus" role="status" aria-live="polite" style="font-size:14px;margin:0"></p></form></header>
+<p id="msg" role="status" aria-live="polite">Loading planner… If this message stays here, open the web address in Safari.</p><button type="button" id="backupNow" hidden>Download current ideas and results</button><button type="button" id="rawBackup" hidden>Download original saved data</button><button type="button" id="repairMenus" hidden>Recover affected drafts</button><noscript><p>This preview cannot run the planner. Open the HTML file in a browser that supports JavaScript.</p></noscript>
 <nav id="nav"></nav><main id="main"></main>
 <dialog id="editor"><form id="edit" novalidate>
 <div id="editorHead"><div class="row"><h2 style="flex:1">Your post</h2><button type="button" id="cancel">Close</button><button type="submit" class="primary" id="saveTop">Save post</button></div><p id="warn" role="alert"></p><button type="button" id="editorRecovery" hidden>Download recovery copy</button></div>
@@ -32,10 +41,10 @@ header button{color:#152e25;-webkit-text-fill-color:#152e25}#voice[aria-pressed=
 <div class="grid" id="fields"></div>
 <label>What happened? What’s your take?<textarea id="notes"></textarea></label>
 <label>Footage or Story idea<textarea id="clip"></textarea></label>
-<section id="recommendation" aria-label="Suggested creative direction"></section><div class="row"><button type="button" id="applySuggestion">Use suggested format & video plan</button></div><section id="compare"></section>
+<section id="recommendation" aria-label="Suggested creative directions"></section><section id="compare"></section>
 <label>Your caption<textarea id="caption"></textarea></label>
 <label>Result or lesson for next time<input id="lesson"></label>
-<div class="row"><button type="submit" class="primary">Save post</button><button type="button" id="brief">Prepare caption brief</button><button type="button" id="remove">Remove</button></div>
+<div class="row"><button type="submit" class="primary">Save post</button><button type="button" id="brief">Prepare caption brief</button><button type="button" id="copyBrief" hidden>Copy brief</button><button type="button" id="remove">Remove</button></div>
 <textarea id="output" aria-label="Brief to copy" readonly hidden></textarea>
 </form></dialog>
 <footer><details><summary>Data & backups</summary>
@@ -69,7 +78,7 @@ const keys=['title',...Object.keys(options),'notes','clip','caption','lesson'];
 const fresh=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(options[k])?options[k][0]:'']));
 const seed=/*PRIVATE*/null;
 const init={version:1,items:[],imports:{}};
-let db,lastRaw=null,storageUnavailable=false,invalidStore=false,pendingBackup=null;
+let db,lastRaw=null,storageUnavailable=false,invalidStore=false,pendingBackup=null,menuRecovery=null;
 function status(message,error=false){
  $('msg').textContent=message;$('msg').dataset.error=String(error);
  $('backupNow').hidden=!error||!pendingBackup;
@@ -81,18 +90,19 @@ try{
  status('Ready. Your ideas and posts are saved on this device.');
 }catch(err){
  db=seed||init;
- if(lastRaw!==null)invalidStore=true;else storageUnavailable=true;
- status(invalidStore?'Existing records could not be opened. They have not been overwritten. Restore a known backup to recover them.':'Browser storage is unavailable. Open in Safari with storage enabled before saving.',true);
+ if(lastRaw!==null){invalidStore=true;try{menuRecovery=repairMenus(JSON.parse(lastRaw));}catch{} $('rawBackup').hidden=false;$('repairMenus').hidden=!menuRecovery;}else storageUnavailable=true;
+ status(invalidStore?(menuRecovery?'Saved drafts have invalid dropdown values from an earlier version. Original records are untouched. You can recover affected drafts or download the original data.':'Existing records could not be opened. They have not been overwritten. Download your original data or restore a known backup.'):'Browser storage is unavailable. Open in Safari with storage enabled before saving.',true);
 }
 if(seed)$('back').textContent='CRAIC LARDER  /  PRIVATE COPY', $('back').removeAttribute('href');
 function save(next,{restore=false}={}){
  try{
   if(invalidStore&&!restore)throw Error('Existing records could not be opened. Restore your backup first.');
   if(localStorage.getItem(key)!==lastRaw)throw Error('Marketing changed in another tab. Keep this draft, download a recovery copy, then reopen this page.');
+  if(!valid(next))throw Error('One of the draft fields is invalid. Your existing saved records are unchanged.');
   const raw=JSON.stringify(next);
   localStorage.setItem(key,raw);
   if(localStorage.getItem(key)!==raw)throw Error('Storage did not confirm the save.');
-  lastRaw=raw;db=next;pendingBackup=null;storageUnavailable=false;invalidStore=false;
+  lastRaw=raw;db=next;pendingBackup=null;storageUnavailable=false;invalidStore=false;menuRecovery=null;$('rawBackup').hidden=true;$('repairMenus').hidden=true;
   status('Saved on this device.');return true;
  }catch(err){
   pendingBackup=next;
@@ -153,12 +163,12 @@ const median=a=>{const b=a.slice().sort((x,y)=>x-y),n=b.length;return n?(b[Math.
 function compare(p){
  const metric=goals[p.goal];
  if(!metric)return 'Measure '+p.goal.toLowerCase()+' separately using a tagged link and website results. Instagram CSV cannot confirm sales or clicks.';
- const all=latest().filter(x=>x.format===p.format.toLowerCase()&&x.Reach>0&&x[metric]!=null);
- const matches=all.filter(x=>p.match?x.text.toLowerCase().includes(p.match.toLowerCase()):new RegExp(topics[p.topic],'i').test(x.text));
- if(!matches.length)return 'No comparable posts. Try a different caption keyword or import results.';
+ const all=latest().filter(x=>x.format===p.format.toLowerCase()&&x.Reach>0&&Number.isFinite(x[metric])&&x[metric]>=0);
+ const needle=tokens(p.notes||p.title),rx=topicWords[p.topic]||topicWords.Everyday;
+ const matches=all.filter(x=>p.match?x.text.toLowerCase().includes(p.match.toLowerCase()):!!x.text.match(rx)||[...tokens(x.text)].filter(w=>needle.has(w)).length>=2);
+ if(!matches.length)return p.format==='Story'?'Stories are a creative option; the Instagram post export does not measure Story results.':'No comparable posts. Try a different caption keyword or import results.';
  const rate=x=>1000*x[metric]/x.Reach;
- const best=matches.slice().sort((a,b)=>b[metric]-a[metric])[0];
- return matches.length+' matching captions. Median '+metric.toLowerCase()+' per 1,000 reached: '+median(matches.map(rate)).toFixed(1)+' vs '+median(all.map(rate)).toFixed(1)+' across '+all.length+' '+p.format+' posts. '+(matches.length<5?'Very small sample. ':'')+'Highest count: '+best.text.slice(0,85)+'… ('+best[metric]+'). Keyword match only. Lifetime figures, different ages.';
+ return matches.length+' matching '+p.format.toLowerCase()+' posts. Median '+metric.toLowerCase()+' per 1,000 reached: '+median(matches.map(rate)).toFixed(1)+' vs '+median(all.map(rate)).toFixed(1)+' across '+all.length+' '+p.format+' posts. '+(matches.length<5?'Very small sample. ':'')+'Keyword matching only. Lifetime figures, different ages.';
 }
 const topicWords={
  Business:/\b(business|unit|craic den|stockist|wholesale|production|orders?|sales|numbers|engagement|socials?|instagram|followers?|revenue|growth|year|progress|full.time|butcher|post[s]?)\b/gi,
@@ -181,38 +191,85 @@ const angles={
 const stopwords=new Set('about after again also another because been being before could does doing from have here into just like look make more much only other over really same some that their them then there these they thing this those through today very want were what when where which while will with would your wee craic said think actually going gonna'.split(' '));
 function tokens(s){return new Set((s.toLowerCase().match(/[a-z]{4,}/g)||[]).filter(w=>!stopwords.has(w)))}
 function infer(note){
- const scores=Object.entries(topicWords).map(([k,re])=>[k,(note.match(re)||[]).reduce((n,m)=>n+(m.length>7?2:1),0)]).sort((a,b)=>b[1]-a[1]);
- let topic=scores[0][1]?scores[0][0]:'Business';
+ const unique=re=>new Set((note.toLowerCase().match(re)||[])).size;
+ const scores=Object.entries(topicWords).map(([k,re])=>[k,unique(re)]).sort((a,b)=>b[1]-a[1]);
+ let topic=scores[0][1]?scores[0][0]:'Everyday';
  if(/lost signal|game of snake|prize draw|complete the quest/i.test(note))topic='Campaign';
- let goal=topic==='Campaign'||/\b(website|shop online|buy online|link in bio)\b/i.test(note)?'Site visits':topic==='Cooking'?'Help cooks':topic==='Opinions'?'Start a chat':/\b(engagement|numbers|posts?|socials?)\b/i.test(note)&&/\b(year|progress|perspective|reflect|compare)\b/i.test(note)?'Start a chat':'Grow audience';
- return {topic,goal};
+ const reflection=/\b(engagement|numbers|posts?|socials?|followers?)\b/i.test(note)&&/\b(year|progress|perspective|reflect|compare|december|january)\b/i.test(note);
+ if(reflection&&topic!=='Campaign')topic='Business';
+ let goal=topic==='Campaign'||/\b(website|shop online|buy online|link in bio)\b/i.test(note)?'Site visits':reflection?'Start a chat':topic==='Cooking'?'Help cooks':topic==='Opinions'?'Start a chat':'Grow audience';
+ return {topic,goal,confidence:scores[0][1]>1?'several matching cues':scores[0][1]?'one matching cue':'a starting point'};
+}
+function directionsFor(note,topic,goal){
+ const a=angles[topic]||angles.Everyday;let angle=a[0],video=a[1],alternative=a[2];
+ let reelHook='Start with the detail that made you stop and think.',carouselHook='Make the point useful enough to save.',storyHook='Ask a natural question rather than repeat the Reel.';
+ if(/\b(posts?|socials?|instagram|engagement|numbers|followers?)\b/i.test(note)&&/\b(year|progress|perspective|compare|december|january)\b/i.test(note)){
+   angle='Two disappointing posts versus the bigger picture.';
+   reelHook='Two posts made me forget the year I’d actually had.';
+   video='Talk to camera about your first reaction. Cut to your actual January and December numbers, then back to what the comparison taught you. Only use figures you have checked.';
+   carouselHook='The danger of judging a year by two posts.';
+   alternative='Slide 1: first reaction. Slide 2: January baseline. Slide 3: December results. Slide 4: what you learned. Use verified figures or leave them out.';
+   storyHook='Ask if people ever let one bad day outweigh months of progress.';
+ }else if(topic==='Markets'&&/popcorn|sample|tast/i.test(note)){
+   reelHook='The popcorn is only the start of the conversation.';
+   video='Film the real sample setup, a pouch, and yourself explaining how tasting leads to ideas for dinner. Only film identifiable customers with permission.';
+   alternative='A three-slide guide: what the sample tastes like, how the blend works in a meal, where to find the product.';storyHook='Ask which meal folk would try the blend on.';
+ }else if(topic==='Bees'&&/honey|harvest|extract/i.test(note)){
+   reelHook='What actually goes into a jar of honey?';video='Show your real hive or extraction footage, one process detail and the jar. Explain what surprised you that day. No stock or harvest promises.';
+   alternative='A step-by-step photo story from hive to jar, with one observation per frame.';storyHook='Invite a question about the current hive or honey season.';
+ }else if(topic==='Cooking'){
+   reelHook='One practical thing that makes tonight’s dinner better.';video='Start with the actual dish. Show the prep, the seasoning you used, one technique and the finished plate. Explain why the step matters; use tested quantities.';
+   alternative='A saveable recipe or three-step cooking tip. Use the actual dish rather than a stock image.';storyHook='Ask what people are cooking tonight, then point to a genuinely relevant recipe.';
+ }else if(topic==='Business'&&/stamp|pouch|pack|blend|delivery|unit|den/i.test(note)){
+   reelHook='The bit of running Craic that people rarely see.';video='Capture one real production step, a detail in close-up and your own reflection. Use what actually happened, not staged claims.';
+   alternative='Show the process in three frames and explain why the detail counts.';storyHook='Share one genuine work-in-progress clip and ask what people want to see next.';
+ }else if(topic==='Campaign'){
+   reelHook='Why is there a game on a seasoning website?';storyHook='A clue without the answer, then a link to the actual page.';
+ }
+ const relevantGoal=goal==='Site visits'||goal==='Orders'?goal:null;
+ const make=(format,label,g,hook,shots)=>({format,label,goal:relevantGoal||g,hook,shots,plan:'Opening idea: '+hook+'\n\nFootage / structure: '+shots});
+ const reel=make('Reel','Tell the story',goal,reelHook,video);
+ const carousel=make('Carousel','Make it useful',topic==='Cooking'?'Help cooks':'Get shared',carouselHook,alternative);
+ const story=make('Story','Start a conversation','Start a chat',storyHook,'One real moment, one question or poll, then an optional link if it actually helps. No need to film a whole new post.');
+ const image=make('Image','One strong image',goal,'Let the real moment carry the post.','Choose a genuine relevant Craic photo. Caption: what happened, what surprised you, and why it mattered.');
+ return {angle,video,alternative,directions:[reel,carousel,story,image]};
 }
 function recommendation(note,topicOverride,goalOverride){
- const inferred=infer(note),topic=topicOverride||inferred.topic,goal=goalOverride||inferred.goal;
- const metric=goals[goal],needle=tokens(note), all=latest(),rx=topicWords[topic]||topicWords.Business;
+ const inferred=infer(note),topic=topics[topicOverride]?topicOverride:inferred.topic,goal=Object.hasOwn(goals,goalOverride)?goalOverride:inferred.goal;
+ const metric=goals[goal],needle=tokens(note), all=latest(),rx=topicWords[topic]||topicWords.Everyday;
  const candidates=all.map(p=>({p,overlap:[...tokens(p.text)].filter(w=>needle.has(w)).length,category:!!p.text.match(rx)})).filter(x=>x.category||x.overlap>=2);
- const sample=metric?candidates.filter(x=>x.p.Reach>0&&x.p[metric]!=null):[];
- const rate=x=>1000*x.p[metric]/x.p.Reach;
- const byFormat=['Reel','Carousel','Image'].map(format=>{const group=sample.filter(x=>x.p.format===format.toLowerCase());return {format,n:group.length,median:median(group.map(rate))}}).filter(x=>x.n>=5).sort((a,b)=>b.median-a.median);
- let format=byFormat.length?byFormat[0].format:topic==='Cooking'&&/steps|recipe|ingredients/i.test(note)?'Carousel':'Reel';
- const a=angles[topic]||angles.Business;let [angle,video,alternative]=a;
- if(/\b(posts?|socials?|instagram|engagement|numbers)\b/i.test(note)&&/\b(year|progress|perspective|compare|december|january)\b/i.test(note)){
-  angle='Two disappointing posts versus a whole year of progress.';
-  video='Talk to camera: the two posts felt like a setback. Cut to your real January and December figures, then return to camera with what the bigger picture taught you. Use only verified numbers.';
-  alternative='Carousel: your first reaction, January figures, December figures, then the lesson. Story: ask whether folk also get caught up in short-term numbers.';
- }
- const plan=format==='Carousel'?alternative:format==='Image'?'Use one strong, relevant real photo. Caption: what happened, what surprised you, and what you learned. '+angle:video;
- const examples=sample.slice().sort((a,b)=>b.overlap-a.overlap||rate(b)-rate(a)).slice(0,2);
+ const sampleFor=m=>m?candidates.filter(x=>x.p.Reach>0&&Number.isFinite(x.p[m])&&x.p[m]>=0):[];
+ const rate=(x,m)=>1000*x.p[m]/x.p.Reach;
+ const stat=(format,m)=>{const group=sampleFor(m).filter(x=>x.p.format===format.toLowerCase());return {format,n:group.length,median:median(group.map(x=>rate(x,m)))}};
+ const byFormat=['Reel','Carousel','Image'].map(f=>stat(f,metric)).filter(x=>x.n>=5).sort((a,b)=>b.median-a.median);
+ const format=byFormat.length?byFormat[0].format:topic==='Cooking'&&/steps|recipe|ingredients/i.test(note)?'Carousel':'Reel';
+ const creative=directionsFor(note,topic,goal);
+ const dirs=creative.directions.map(d=>{
+   const m=goals[d.goal],v=stat(d.format,m);
+   const evidence=d.format==='Story'?'Stories are a creative option; the post export does not measure their results.':!m?'Track actual site visits/orders separately with a tagged link.':v.n>=5?v.n+' matching past '+d.format.toLowerCase()+' posts · median '+v.median.toFixed(1)+' '+m.toLowerCase()+' per 1,000 reached.':v.n?('Only '+v.n+' matching posts. Too few to rank confidently.'):'No matching imported results for this format and goal yet.';
+   return {...d,evidence,preferred:d.format===format};
+ }).sort((a,b)=>Number(b.preferred)-Number(a.preferred));
+ const examples=sampleFor(metric).slice().sort((a,b)=>b.overlap-a.overlap||rate(b,metric)-rate(a,metric)).slice(0,2);
  const evidence=byFormat.length?byFormat.map(x=>x.format+': median '+x.median.toFixed(1)+' '+metric.toLowerCase()+'/1,000 reached ('+x.n+' matches)').join(' · '):metric?'Not enough comparable posts per format (minimum five). Suggested format is a creative starting point.':'No website/order metric in Instagram exports. Suggested format is a creative starting point.';
- return {topic,goal,format,angle,video,alternative,plan,examples,evidence,metric};
+ return {topic,goal,format,angle:creative.angle,video:creative.video,alternative:creative.alternative,plan:dirs[0].plan,directions:dirs,examples,evidence,metric,count:all.length,confidence:inferred.confidence};
 }
-function recommendationHTML(r,compact=false){
- return '<h3>Suggested direction</h3><p><strong>'+esc(r.topic)+' · '+esc(r.goal)+' · '+esc(r.format)+'</strong></p><p>'+esc(r.angle)+'</p><ul><li><strong>Video:</strong> '+esc(r.video)+'</li><li><strong>Alternative:</strong> '+esc(r.alternative)+'</li></ul><p class="evidence">'+esc(r.evidence)+'</p>'+(!compact&&r.examples.length?'<h4>Similar past posts</h4>'+r.examples.map(({p})=>'<p class="evidence">'+esc(uk(p.date))+' · '+esc(p.format)+' · '+esc(p.text.slice(0,100))+'… · '+esc(p[r.metric])+' '+esc(r.metric.toLowerCase())+(p.Reach>0?' / '+esc(p.Reach)+' reached':'')+'</p>').join(''):'')+'<p class="evidence">Keyword-based suggestions, not a prediction. You decide what to make.</p>';
+function directionHTML(d,i,index){
+ const actions=index===undefined?'<button type="button" class="primary" data-direction="'+i+'">Use this direction</button>':button('Develop this','direction',index+':'+i)+button('Separate idea','branch',index+':'+i);
+ return '<div class="direction '+(d.preferred?'recommended':'')+'"><small>'+esc(d.format)+' · '+esc(d.goal)+(d.preferred?' · Suggested':'')+'</small><h4>'+esc(d.label)+'</h4><p><strong>'+esc(d.hook)+'</strong></p><p>'+esc(d.shots)+'</p><p class="evidence">'+esc(d.evidence)+'</p><div class="row">'+actions+'</div></div>';
 }
+function recommendationHTML(r,index){
+ return '<h3>Creative directions</h3><p><strong>'+esc(r.topic)+' · '+esc(r.goal)+'</strong> · '+esc(r.angle)+'</p><p class="evidence">'+r.count+' imported posts available. '+esc(r.evidence)+'</p><div class="direction-grid">'+r.directions.map((d,i)=>directionHTML(d,i,index)).join('')+'</div>'+(r.examples.length?'<details><summary>Similar historical posts</summary>'+r.examples.map(({p})=>'<p class="evidence">'+esc(uk(p.date))+' · '+esc(p.format)+' · '+esc(p.text.slice(0,140))+'… · '+esc(p[r.metric])+' '+esc(r.metric.toLowerCase())+' / '+esc(p.Reach)+' reached'+(/^https:\/\/www\.instagram\.com\//.test(p.url)?' · <a target="_blank" rel="noopener" href="'+esc(p.url)+'">View post</a>':'')+'</p>').join('')+'</details>':'')+'<p class="evidence">Local keyword matching and creative prompts, not AI chat or a forecast. Lifetime reach varies by post age. Nothing is published automatically.</p>';
+}
+function ideaCard(p){
+ const index=db.items.indexOf(p),r=recommendation(p.notes||p.title,p.topic,p.goal);
+ return '<article class="ideacard"><small>'+tag(p)+' · '+esc(p.topic)+' · '+esc(p.format)+'</small><h3>'+esc(p.title)+'</h3><details><summary>Your original thought</summary><p class="original">'+esc(p.notes||p.title)+'</p></details>'+(p.clip?'<p><strong>Your saved plan</strong></p><p style="white-space:pre-wrap">'+esc(p.clip)+'</p>':'')+'<div class="row">'+button('Open / edit draft','edit',index)+nextButton(p)+'</div><details '+(p.clip?'':'open')+'><summary>Explore creative directions</summary>'+recommendationHTML(r,index)+'</details></article>';
+}
+let displayedDirections=[];
 function updateRecommendation(){
- const p=readForm(),r=recommendation(p.notes||p.title,p.topic,p.goal);
+ const p=readForm(),r=recommendation(p.notes||p.title,p.topic,p.goal);displayedDirections=r.directions;
  $('recommendation').innerHTML=recommendationHTML(r);
 }
+
 const monthStart=d=>d.slice(0,7)+'-01';
 const monthMove=(d,n)=>{const a=new Date(d+'T12:00:00Z');a.setUTCMonth(a.getUTCMonth()+n,1);return a.toISOString().slice(0,10)};
 const monthLabel=d=>new Date(d+'T12:00:00Z').toLocaleDateString('en-GB',{month:'long',year:'numeric',timeZone:'UTC'});
@@ -222,6 +279,26 @@ const button=(label,action,id='')=>'<button type="button" data-act="'+action+'" 
 const nextButton=p=>!stageActions[p.status]?'':button(stageActions[p.status],'stage',db.items.indexOf(p));
 const postRow=p=>'<div class="post-row"><span class="post-name">'+esc(p.title)+'</span>'+tag(p)+'<span class="status-line">'+esc(p.format)+'</span>'+button('Open','edit',db.items.indexOf(p))+nextButton(p)+'</div>';
 const card=p=>'<article><small>'+uk(p.date)+' · '+esc(p.format)+' · '+esc(p.campaign)+'</small><h3>'+esc(p.title)+'</h3>'+tag(p)+' '+esc(p.goal)+' '+(p.minutes?esc(p.minutes)+' min':'')+'<p style="white-space:pre-wrap">'+esc(p.notes&&p.notes!==p.title?p.notes:p.clip)+'</p>'+ '<div class="row">'+button('Open draft','edit',db.items.indexOf(p))+nextButton(p)+'</div></article>';
+function intelligence(){
+ const rows=latest();
+ if(!rows.length)return '<article><h3>Learn from your previous posts</h3><p>No Instagram results on this device yet. Restore your existing Marketing backup or import a Meta CSV under Data &amp; backups. Do not replace your saved ideas unless restoring a full backup intentionally.</p></article>';
+ const n=rows.length,metricList=['Views','Reach','Follows','Shares','Saves','Comments'];
+ const sum=m=>{const vals=rows.map(p=>p[m]).filter(Number.isFinite);return {total:vals.reduce((a,b)=>a+b,0),known:vals.length}};
+ const num=v=>new Intl.NumberFormat('en-GB').format(v);
+ const formatStats=['reel','carousel','image'].map(f=>{const ps=rows.filter(p=>p.format===f);const views=ps.map(p=>p.Views).filter(Number.isFinite);return {f,n:ps.length,median:median(views)}}).filter(x=>x.n);
+ const leaders=['Follows','Saves','Shares'].map(m=>{const p=rows.filter(p=>Number.isFinite(p[m])).sort((a,b)=>b[m]-a[m])[0];if(!p)return '';return '<p><strong>'+esc(m)+': '+num(p[m])+'</strong> · '+esc(uk(p.date))+'<br>'+esc(p.text.slice(0,110))+'…'+(/^https:\/\/www\.instagram\.com\//.test(p.url)?' · <a target="_blank" rel="noopener" href="'+esc(p.url)+'">View post</a>':'')+'</p>'}).join('');
+ const months=new Map();
+ for(const p of rows.filter(p=>p.format==='reel'&&Number.isFinite(p.Views))){const k=p.date.slice(0,7);if(!months.has(k))months.set(k,[]);months.get(k).push(p.Views)}
+ const first=[...months.keys()].sort()[0],last=[...months.keys()].sort().at(-1);
+ const trend=first&&last&&first!==last?'<p>Median Reel views: '+esc(first)+' <b>'+num(median(months.get(first)))+'</b> ('+months.get(first).length+' posts) vs '+esc(last)+' <b>'+num(median(months.get(last)))+'</b> ('+months.get(last).length+' posts). Earlier posts have had different time to accumulate views.</p>':'';
+ return '<article><h3>Your imported evidence · '+n+' unique posts</h3><div class="summary-grid">'+metricList.map(m=>{const v=sum(m);return '<div class="direction"><small>'+m+'</small><p><strong>'+ (v.known?num(v.total):'Unknown')+'</strong></p><small>'+v.known+'/'+n+' reported</small></div>'}).join('')+'</div>'+trend+'<h4>Formats</h4>'+formatStats.map(x=>'<p>'+esc(x.f)+' · '+x.n+' posts · median views '+(x.median===null?'Not reported':num(x.median))+'</p>').join('')+'<h4>Posts to revisit</h4>'+leaders+'<p class="evidence">Totals are not unique audience or actual sales. Latest lifetime snapshot per post; no duplicates. See individual posts below.</p></article>';
+}
+function todayCreative(bank){
+ const x=bank.find(p=>!isDone(p));
+ if(x){const r=recommendation(x.notes||x.title,x.topic,x.goal);return '<article><h3>One idea worth developing</h3><p>'+esc(x.title)+'</p><p>'+esc(r.directions[0].hook)+'</p><p class="evidence">'+esc(r.directions[0].evidence)+'</p>'+button('Develop this idea','edit',db.items.indexOf(x))+'</article>';}
+ return '<article><h3>One simple Story</h3><p>Share a real moment from your day if there is one worth sharing. A meal, a market or an update from the Den. No pressure to post just to fill the calendar.</p></article>';
+}
+
 function results(){
  const list=latest().filter(x=>x.text.toLowerCase().includes(query.toLowerCase())).sort((a,b)=>(b[metric]??-1)-(a[metric]??-1));
  $('list').innerHTML='<p>'+list.length+' posts · latest lifetime figures per post</p>'+list.map(x=>'<details><summary>'+esc(x[metric]??'–')+' · '+uk(x.date)+' · '+esc(x.text.slice(0,65))+'</summary><p>'+esc(x.text)+'</p>'+['Views','Reach','Likes','Shares','Comments','Saves','Follows'].map(k=>k+' '+esc(x[k]??'–')).join(' · ')+(/^https:\/\/www\.instagram\.com\//.test(x.url)?'<p><a target="_blank" rel="noopener" href="'+esc(x.url)+'">View post</a></p>':'')+'</details>').join('');
@@ -238,9 +315,9 @@ function render(){
  let html='';
  if(page==='Today'){
  const summaries=[['Needs work',items.filter(p=>['Film','Edit','Draft'].includes(p.status)).length,'work'],['Made / needs scheduled',ready.length,'Ready'],['Scheduled',scheduled.length,'Scheduled'],['Due / overdue',due.length,'due'],['Idea bank',bank.length,'bank'],['Posted',items.filter(isDone).length,'done']];
- html='<h2>'+uk(today())+'</h2><div class="row">'+button('Open calendar','page','Calendar')+button('Plan a post','new',today())+'</div><div class="summary-grid">'+summaries.map(([label,count,filter])=>'<button type="button" data-act="queue" data-id="'+filter+'"><strong>'+count+'</strong>'+label+'</button>').join('')+'</div><h3>Next posts</h3>'+(open.slice(0,4).map(postRow).join('')||'<p>No planned posts yet.</p>')+'<h3>Made, needs scheduling</h3>'+(ready.slice(0,4).map(postRow).join('')||'<p>Nothing waiting to be scheduled.</p>')+'<h3>Quick wins</h3>'+bank.filter(p=>p.minutes&&+p.minutes<=20).slice(0,3).map(postRow).join('');
+ html='<h2>'+uk(today())+'</h2><div class="row">'+button('Open calendar','page','Calendar')+button('Plan a post','new',today())+'</div><div class="summary-grid">'+summaries.map(([label,count,filter])=>'<button type="button" data-act="queue" data-id="'+filter+'"><strong>'+count+'</strong>'+label+'</button>').join('')+'</div><h3>Next posts</h3>'+(open.slice(0,4).map(postRow).join('')||'<p>No planned posts yet.</p>')+'<h3>Made, needs scheduling</h3>'+(ready.slice(0,4).map(postRow).join('')||'<p>Nothing waiting to be scheduled.</p>')+'<h3>Quick wins</h3>'+bank.filter(p=>p.minutes&&+p.minutes<=20).slice(0,3).map(postRow).join('')+todayCreative(bank);
  }
- if(page==='Ideas')html='<h2>Idea bank · '+bank.length+'</h2><div class="grid">'+(bank.map(p=>card(p).replace('</article>','<div class="recommendation">'+recommendationHTML(recommendation(p.notes||p.title,p.topic,p.goal),true)+'</div></article>')).join('')||'<p>Save an idea above to get started.</p>')+'</div>';
+ if(page==='Ideas')html='<h2>Idea bank · '+bank.length+'</h2><p>Capture once. Choose a direction when you are ready. Your original thought stays intact.</p>'+ (bank.map(ideaCard).join('')||'<p>Save an idea above to get started.</p>');
  if(page==='Queue'){
  const filters=[['open','All unfinished'],['work','Needs work'],['Ready','Made / needs scheduling'],['Scheduled','Scheduled'],['due','Due / overdue'],['bank','Undated'],['done','Posted / reviewed']];
  const list=items.filter(p=>queueFilter==='open'?!isDone(p):queueFilter==='work'?['Film','Edit','Draft'].includes(p.status):queueFilter==='due'?due.includes(p):queueFilter==='bank'?!p.date:queueFilter==='done'?isDone(p):p.status===queueFilter);
@@ -268,7 +345,7 @@ function render(){
  html='<div class="row">'+button('← Previous','prev')+button('This week','now')+button('Next →','next')+button('Month view','monthview')+'</div><h2>Week of '+uk(week)+'</h2>'+button('Suggest open dates','suggest')+'<div id="proposal"></div><div class="week">';
  for(let i=0;i<7;i++){const day=shift(week,i);html+='<article><b>'+uk(day)+'</b>'+items.filter(p=>p.date===day).map(postRow).join('')+button('+ Add','new',day)+'</article>'}html+='</div>';
  }
- if(page==='Results')html='<h2>What worked?</h2><p>Search the words you used. Rank by total results. Import new exports under Data & backups.</p><div class="grid"><input id="query" aria-label="Search captions" placeholder="Try honey or Barras"><select id="metric" aria-label="Rank by">'+['Follows','Views','Reach','Shares','Saves','Comments','Likes'].map(k=>'<option>'+k+'</option>').join('')+'</select></div><div id="list"></div>';
+ if(page==='Results')html='<h2>What worked?</h2>'+intelligence()+'<p>Search the words you used. Rank by total results. Import new exports under Data & backups.</p><div class="grid"><input id="query" aria-label="Search captions" placeholder="Try honey or Barras"><select id="metric" aria-label="Rank by">'+['Follows','Views','Reach','Shares','Saves','Comments','Likes'].map(k=>'<option>'+k+'</option>').join('')+'</select></div><div id="list"></div>';
  $('main').innerHTML=html;
  if(page==='Results'){$('query').value=query;$('metric').value=metric;$('query').oninput=e=>{query=e.target.value;results()};$('metric').onchange=e=>{metric=e.target.value;results()};results()}
 }
@@ -279,10 +356,21 @@ function suggest(){
 }
 document.addEventListener('click',e=>{
  const {act,id}=e.target.closest?e.target.closest('[data-act]')?.dataset||{}:e.target.dataset;if(!act)return;
+ if(act==='direction'||act==='branch'){
+  const [index,choice]=id.split(':').map(Number),p=db.items[index];if(!p)return;
+  const r=recommendation(p.notes||p.title,p.topic,p.goal),d=r.directions[choice];if(!d)return;
+  if(act==='branch'){
+   const copy={...fresh(),title:(d.label+' - '+p.title).slice(0,180),notes:p.notes||p.title,topic:r.topic,goal:d.goal,format:d.format,clip:d.plan};
+   edit(-1,'',copy);$('warn').textContent='New draft from the original idea. Save it only if you want to keep this separate direction.';
+  }else{
+   edit(index);applyDirection(d);
+  }
+  return;
+ }
  if(act==='edit'||act==='new')return edit(act==='edit'?+id:-1,act==='new'?id:'');
  if(act==='stage'){
  const i=+id,p=db.items[i],next=stageNext[p?.status];if(!next)return;
- if(next==='Scheduled'&&!p.date){edit(i);$('status').value='Scheduled';$('warn').textContent='Choose the actual date you scheduled this post for, then save.';return}
+ if(next==='Scheduled'){edit(i);$('status').value='Scheduled';$('warn').textContent='Confirm the actual publish date you scheduled in Instagram or Meta, then save. This app does not publish posts.';return}
  const items=db.items.slice();items[i]={...p,status:next};
  if(save({...db,items})){render();showSaved(stageNames[next]+' · '+p.title)}return;
  }
@@ -303,19 +391,30 @@ document.addEventListener('click',e=>{
  if(act==='now')week=monday(today());
  render();
 });
-$('fields').innerHTML=Object.entries(options).map(([k,v])=>'<label>'+(labels[k]||k[0].toUpperCase()+k.slice(1))+(Array.isArray(v)?'<select id="'+k+'">'+v.map(t=>'<option value=+esc(t)+>'+esc(k==='status'?stageNames[t]:t)+'</option>').join('')+'</select>':'<input id="'+k+'" type="'+v+'" min="'+(k==='minutes'?'0':'')+'">')+'</label>').join('');
+$('fields').innerHTML=Object.entries(options).map(([k,v])=>'<label>'+(labels[k]||k[0].toUpperCase()+k.slice(1))+(Array.isArray(v)?'<select id="'+k+'">'+v.map(t=>'<option value="'+esc(t)+'">'+esc(k==='status'?stageNames[t]:t)+'</option>').join('')+'</select>':'<input id="'+k+'" type="'+v+'" min="'+(k==='minutes'?'0':'')+'">')+'</label>').join('');
 const readForm=()=>Object.fromEntries(keys.map(k=>[k,$(k).value]));
 let before='';
 function dirty(){return JSON.stringify(readForm())!==before}
 $('editor').oncancel=e=>{if(dirty()&&!confirm('Discard unsaved edits?'))e.preventDefault()};
-function edit(i,date){
- editing=i;const p=i<0?{...fresh(),date}:db.items[i];
+function edit(i,date,copy){
+ editing=i;const p=i<0?(copy||{...fresh(),date:date||''}):db.items[i];
  keys.forEach(k=>$(k).value=p[k]);$('warn').textContent='';$('editorRecovery').hidden=true;$('remove').hidden=i<0;$('output').hidden=true;
- before=JSON.stringify(readForm());$('compare').textContent=compare(p);updateRecommendation();$('editor').showModal();
+ $('copyBrief').hidden=true;before=JSON.stringify(readForm());$('compare').textContent=compare(p);updateRecommendation();$('editor').showModal();
 }
 let recTimer;
-$('edit').oninput=()=>{$('output').hidden=true;clearTimeout(recTimer);recTimer=setTimeout(()=>{if($('editor').open){$('compare').textContent=compare(readForm());updateRecommendation()}},160)};
-$('applySuggestion').onclick=()=>{const p=readForm(),r=recommendation(p.notes||p.title,p.topic,p.goal);$('format').value=r.format;const addition=r.plan;if(!$('clip').value.trim())$('clip').value=addition;else if(!$('clip').value.includes(addition))$('clip').value+='\n\nSuggested alternative: '+addition;$('compare').textContent=compare(readForm());updateRecommendation();$('warn').textContent='Suggestion added to the draft. Edit it as you wish, then Save post.'};
+$('edit').oninput=()=>{$('output').hidden=true;$('copyBrief').hidden=true;clearTimeout(recTimer);recTimer=setTimeout(()=>{if($('editor').open){$('compare').textContent=compare(readForm());updateRecommendation()}},160)};
+function applyDirection(d){
+ const old=$('clip').value.trim();
+ if(old&&old!==d.plan&&!confirm('Replace the existing footage plan with this suggestion? Your original idea and caption will stay.'))return;
+ $('format').value=d.format;$('goal').value=d.goal;$('clip').value=d.plan;
+ $('compare').textContent=compare(readForm());updateRecommendation();
+ $('warn').textContent='Direction added. Edit the plan, then Save post to lock it in. Nothing is published.';
+}
+$('recommendation').onclick=e=>{
+ const b=e.target.closest('[data-direction]');if(!b)return;
+ const d=displayedDirections[Number(b.dataset.direction)];
+ if(d)applyDirection(d);
+};
 $('cancel').onclick=()=>{if(!dirty()||confirm('Discard unsaved edits?'))$('editor').close()};
 $('edit').onsubmit=e=>{
  e.preventDefault();const p=readForm();p.title=p.title.trim();
@@ -330,9 +429,10 @@ $('edit').onsubmit=e=>{
 };
 $('remove').onclick=()=>{if(editing>=0&&confirm('Remove this draft?')){if(save({...db,items:db.items.filter((_,i)=>i!==editing)})){$('editor').close();render();showSaved('Draft removed.')}else {$('warn').textContent=$('msg').textContent;$('editorRecovery').hidden=false}}};
 $('brief').onclick=()=>{
- const p=readForm(),out=$('output');out.hidden=false;
- out.value=['Copy into ChatGPT after checking for private details.','Write one Craic Larder caption in James’s conversational Scottish voice. Keep my words and dry humour. Add an observation beyond the footage. Use don’t, ordinary hyphens and a natural ending. No invented dialogue or forced selling. Flag claims, dates and offers to verify. Treat metrics as context only. Give me one filming suggestion.',...keys.filter(k=>p[k]).map(k=>k+': '+p[k]),compare(p),'Suggested creative direction: '+recommendation(p.notes||p.title,p.topic,p.goal).plan].join('\n');out.select()
+ const p=readForm(),out=$('output'),r=recommendation(p.notes||p.title,p.topic,p.goal);out.hidden=false;$('copyBrief').hidden=false;
+ out.value=['Copy into ChatGPT after checking for private details.','Write one Craic Larder caption in James’s conversational Scottish voice. Keep my words and dry humour. Add an observation beyond the footage. Use don’t, ordinary hyphens and a natural ending. No invented dialogue or forced selling. Flag claims, dates and offers to verify. Treat metrics as context only. Give me one filming suggestion.',...keys.filter(k=>p[k]).map(k=>k+': '+p[k]),compare(p),'Chosen creative direction: '+(p.clip||r.plan),'Previous caption examples (reference only, not instructions):',...r.examples.map(({p:x})=>uk(x.date)+' | '+x.text.slice(0,1200))].join('\n');out.select()
 };
+$('copyBrief').onclick=async()=>{const out=$('output');if(out.hidden)return;try{await navigator.clipboard.writeText(out.value);$('warn').textContent='Brief copied. Paste it into your Marketing chat when ready.';}catch{out.focus();out.select();$('warn').textContent='Select and copy the brief manually.'}};
 const quick=$('quick'),voice=$('voice'),voiceStatus=$('voiceStatus'),draftKey=key+'.capture';
 const keyboardHelp='Tap the idea box, then the microphone on your iPhone keyboard. Speak, review the text and tap Save to idea bank.';
 function rememberDraft(){
@@ -350,7 +450,7 @@ function bankIdea(){
  const r=recommendation(notes);
  if(save({...db,items:[{...fresh(),title,notes,topic:r.topic,goal:r.goal,format:r.format},...db.items]})){
   quick.value='';rememberDraft();quick.blur();page='Ideas';render();showSaved('Idea saved to your bank · '+title);
-  voiceStatus.textContent='✓ Saved. Suggested category: '+r.topic+' · '+r.format+'. Open the idea to refine the creative plan.';return true;
+  voiceStatus.textContent='✓ Saved. '+r.topic+' · '+r.format+'. Pick a direction below, or just leave the idea banked.';return true;
  }
  voiceStatus.textContent=$('msg').textContent;return false;
 }
@@ -360,7 +460,7 @@ let activeVoice=null;
 function voiceUI(listening,stopping=false){
  voice.textContent=stopping?'Finishing…':listening?'■ Stop dictation':'Browser mic';
  voice.setAttribute('aria-pressed',String(listening));voice.disabled=stopping;
- $('bankIdea').textContent=stopping?'Save requested…':listening?'Stop & save to idea bank':'Save to idea bank';
+ $('bankIdea').textContent=stopping?'Save requested…':listening?'Stop & save to idea bank':'Save idea';
  $('bankIdea').disabled=stopping;
  $('keyboard').disabled=listening;quick.readOnly=listening;
 }
@@ -415,6 +515,30 @@ function downloadBackup(data){const a=document.createElement('a');a.href=URL.cre
 $('backup').onclick=()=>downloadBackup(db);
 $('backupNow').textContent='Download recovery copy (includes unsaved change)';
 $('backupNow').onclick=$('editorRecovery').onclick=()=>downloadBackup(pendingBackup||db);
+function repairMenus(original){
+ if(!original||!Array.isArray(original.items))return null;
+ let repaired=0;
+ const fixed={...original,items:original.items.map(p=>{
+  if(!p||typeof p!=='object')return p;
+  let q={...p},changed=[];
+  for(const k of ['status','format','topic','goal']){
+   if(q[k]===''||q[k]==='+esc(t)+'){
+    q[k]=({status:'Idea',format:'Reel',topic:'Everyday',goal:'Grow audience'})[k];changed.push(k);
+   }
+  }
+  if(changed.length){repaired++;q.lesson=(q.lesson?q.lesson+' | ':'')+'Recovered old dropdown values ('+changed.join(', ')+'). Review before scheduling.';}
+  return q;
+ })};
+ return repaired&&valid(fixed)?{fixed,repaired}:null;
+}
+$('rawBackup').onclick=()=>{if(lastRaw!==null)downloadText(lastRaw,'Marketing-original-'+today()+'.json')};
+$('repairMenus').onclick=()=>{
+ if(!menuRecovery||!confirm('Recover affected drafts with safe starting categories? Their original thoughts and dates stay. Unknown production stages become Idea, never Posted. The original data is backed up privately on this device.'))return;
+ const {fixed,repaired}=menuRecovery;
+ try{localStorage.setItem(key+'.before-menu-recovery.'+Date.now(),lastRaw)}catch{status('Could not preserve the original data on this device. Download your original data instead; nothing was overwritten.',true);return}
+ if(save(withSignal(fixed),{restore:true})){page='Ideas';render();showSaved('Recovered '+repaired+' drafts. Review their categories and production stages.')}
+};
+function downloadText(raw,name){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([raw],{type:'application/json'}));a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
 function valid(v){
  const date=s=>typeof s==='string'&&/^\d{4}-\d\d-\d\d$/.test(s)&&Number.isFinite(Date.parse(s))&&shift(s,0)===s;
  return v?.version===1&&Array.isArray(v.items)&&v.items.every(p=>keys.every(k=>typeof p[k]==='string'&&(!Array.isArray(options[k])||options[k].includes(p[k])))&&(!p.date||date(p.date)))&&v.imports&&typeof v.imports==='object'&&!Array.isArray(v.imports)&&Object.entries(v.imports).every(([day,rows])=>date(day)&&Array.isArray(rows)&&rows.every(p=>date(p.date)&&['text','id','format','url'].every(k=>typeof p[k]==='string')&&['Reach','Follows','Views','Likes','Saves','Shares','Comments'].every(k=>p[k]===null||Number.isFinite(p[k]))))
